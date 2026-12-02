@@ -8,7 +8,10 @@ from tkinter import *
 from tkinter import messagebox
 from tkinter import ttk
 import About
-import sap
+#import pyttsx3
+#import sqlite3
+#import sound
+
 
 from cv2 import destroyAllWindows
 
@@ -19,36 +22,43 @@ width_value = root.winfo_screenwidth()
 width_geo = root.winfo_screenwidth
 heigth_value = root.winfo_screenheight()
 root.title(" Online Analyse Basf ")
-# root.geometry("%dx%d+0+0" % (s_width_value, s_height_value))
-# root.geometry("250x250+250+200")
-root.resizable(False, False)
+# root.geometry("%dx%d+0+0" % (width_value, heigth_value))
+# root.geometry("550x600+250+200")
+root.resizable(0, 0)
+background='light blue'
+root.configure(background=background)
+
+
 
 ########################## Frames ##########################
 
-topFrame = tk.Frame(root)
+
+titleFrame = tk.Frame(root,background=background)
+titleFrame.pack()
+topFrame = tk.Frame(root,background=background)
 topFrame.pack()
-middleFrame = tk.Frame(root)
+middleFrame = tk.Frame(root,background=background)
 middleFrame.pack()
-bottomFrame = tk.Frame(root)
+bottomFrame = tk.Frame(root,background=background)
 bottomFrame.pack(side=BOTTOM, fill=X)
 
 ########################## Var ###########################
-PIAU, PIAN, PIAI = tk.BooleanVar(), tk.BooleanVar(), tk.BooleanVar()
+ESATAU, ESATAB, ESATAM, CLEAR = tk.BooleanVar(), tk.BooleanVar(), tk.BooleanVar(), tk.BooleanVar()
 fil_lijst = []
 groep = ""
 
 ########################## Labels #########################
 
-theLabel = tk.Label(topFrame, text=f" Aanwezigheid {groep}", font=('Ariel', 20, 'italic', 'underline'))
-theLabel.grid(row=0, column=1, padx=(10, 25))
-l1 = tk.Label(topFrame, text="Naam", font=('Ariel', 16, 'italic')).grid(row=2, column=0, padx=10)
-l2 = tk.Label(topFrame, text="Status", font=('Ariel', 16, 'italic')).grid(row=2, column=1, padx=(25, 25))
-l3 = tk.Label(topFrame, text="Glijtijd", font=('Ariel', 16, 'italic')).grid(row=2, column=2, padx=(25, 25))
-l4 = tk.Label(topFrame, text="Set", font=('Ariel', 16, 'italic')).grid(row=2, column=4, padx=(25, 10))
-labelStatus = tk.Label(root, font=("Ariel", 16, "italic"), bd=1, pady=30)
-labelterugMelding = tk.Label(bottomFrame, font=("Ariel", 10, "italic"), relief=tk.SUNKEN, bd=1,
+theLabel = tk.Label(titleFrame, text=f" Aanwezigheid {groep}", font=('Ariel', 20, 'italic', 'underline'), relief=tk.RAISED, width=35,background=background)
+theLabel.grid(row=0, column=1)
+l1 = tk.Label(topFrame, text="Naam", font=('Ariel', 16, 'italic'),background=background, anchor="w").grid(row=1, column=0, padx=(10,150))
+l2 = tk.Label(topFrame, text="Status", font=('Ariel', 16, 'italic'),background=background).grid(row=1, column=1, padx=(20,40))
+#l3 = tk.Label(topFrame, text="Info", font=('Ariel', 16, 'italic')).grid(row=1, column=2, padx=(20,80))
+# l4 = tk.Label(topFrame, text="Set", font=('Ariel', 16, 'italic')).grid(row=2, column=4, padx=(20,20))
+labelStatus = tk.Label(root, font=("Ariel", 16, "italic"),background=background, bd=1, pady=30)
+labelterugMelding = tk.Label(bottomFrame, font=("Ariel", 10, "italic"),background=background, relief=tk.SUNKEN, bd=1,
                              anchor="w", width=55)
-labelDate = Label(bottomFrame, text="", font=("Times", 10))
+labelDate = Label(bottomFrame, text="", font=("Times", 10),background=background)
 
 
 ############################ Classes ######################
@@ -66,25 +76,49 @@ class Persoon:
 ########################### Lists #########################
 
 lijst = [
-    Persoon('Ribbens', 'Stefan', 'PIA/U'),
-    Persoon('Bollens', 'Mark', 'PIA/U'),
-    Persoon('Konings', 'Patrick', 'PIA/U'),
-    Persoon('Kenens', 'Christoph', 'PIA/U'),
-    Persoon('De Schepper', 'Jonas', 'PIA/U'),
-    Persoon('De Vynck', 'Yannick', 'PIA/U'),
-    Persoon('De Rango', 'Marco', 'PIA/U'),
-    Persoon('Lens', 'Jeff', 'PIA/U'),
-    Persoon('Marijnissen', 'Matthijs', 'PIA/U'),
-    Persoon('Vansant', 'Frank', 'PIA/U'),
-    Persoon('Verlinden', 'Jens', 'PIA/N'),
-    Persoon('De Bell', 'Gert', 'PIA/N'),
-    Persoon('Van Bogaert', 'Ivo', 'PIA/N'),
+    Persoon('Lemaire', 'Ivan', 'ESA/TAU'),
+    Persoon('Bollens', 'Mark', 'ESA/TAU'),
+    Persoon('Konings', 'Patrick', 'ESA/TAU'),
+    Persoon('Kenens', 'Christoph', 'ESA/TAU'),
+    Persoon('Devalckeneer', 'Michel', 'ESA/TAU'),
+    Persoon('De Rango', 'Marco', 'ESA/TAU'),
+    Persoon('De Bruyn', 'Jesse', 'ESA/TAU'),
+    Persoon('Franken', 'Tijl', 'ESA/TAU'),
+    Persoon('Islam Rakib', 'Mohammad', 'ESA/TAU'),
+    Persoon('De Somviele', 'Luc', 'ESA/TAU'),
+    Persoon('Clerix', 'Jan Willem', 'ESA/TAM'),
+    Persoon('De Bell', 'Gert', 'ESA/TAM'),
+    Persoon('Covens', 'Carl', 'ESA/TAM'),
+    Persoon('De Bruyn', 'Wim', 'ESA/TAM'),
+    Persoon('De Vynck', 'Yannick', 'ESA/TAM'),
+    Persoon('Wouters', 'Sven', 'ESA/TAM'),
+    Persoon('Van Bogaert', 'Ivo', 'ESA/TAM'),
+    Persoon('Dingemans', 'Jolien', 'ESA/TAM'),
+    Persoon('Gobbaert', 'Maarten', 'ESA/TAM'),
+    Persoon('Van Loon', 'Greggory', 'ESA/TAM'),
+    Persoon('Van Hoey', 'Jana', 'ESA/TAM'),
+    Persoon('Thans', 'Tom', 'ESA/TAM'),
+    Persoon('Stoop', 'Jarrid', 'ESA/TAM'),
+    Persoon('Segers', 'Quinten', 'ESA/TAM'),
+    Persoon('De Schepper', 'Jonas', 'ESA/TAB'),
+    Persoon('Van de Wiel', 'Patrick', 'ESA/TAB'),
+    Persoon('Van Roy', 'Dirk', 'ESA/TAB'),
+    Persoon('Vinck', 'Sooi', 'ESA/TAB'),
+    Persoon('Van de Wauwer', 'Steffan', 'ESA/TAB'),
+    Persoon('Hyde', 'Robbe', 'ESA/TAB'),
+    Persoon('Reijnders', 'Bas', 'ESA/TAB'),
+    Persoon('Van den Ouweland', 'Luc', 'ESA/TAB'),
+    Persoon('Crauwels', 'Frode', 'ESA/TAB'),
+    Persoon('Schillemans', 'Bart', 'ESA/TAB'),
+    Persoon('Daemen', 'Frederick', 'ESA/TAB'),
+    Persoon('Jiang', 'Shu', 'ESA/TAB'),
+    Persoon('Verhaegen', 'Robbe', 'ESA/TAB'),
 ]
 
 ########################### ProggressBar ###################
 
 progBarVar = IntVar()
-progBar = ttk.Progressbar(bottomFrame, orient=HORIZONTAL, length=110, variable=progBarVar)
+progBar = ttk.Progressbar(bottomFrame, orient=HORIZONTAL, length=110, var=progBarVar)
 progBar.config(mode="determinate", maximum=10, value=0)
 
 aantalTechniekers = 0
@@ -94,22 +128,23 @@ aantalTechniekers = 0
 def groepSelectie():
     global fil_lijst
     global groep
-    if PIAU.get() == True and PIAN.get() == False and PIAI.get() == False:
-        groep = "PIA/U"
+    if ESATAU.get() == True and ESATAB.get() == False and ESATAM.get() == False and CLEAR.get() == False:
+        groep = "ESA/TAU"
         filter_lijst()
-    elif PIAU.get() == False and PIAN.get() == True and PIAI.get() == False:
-        groep = "PIA/N"
+    elif ESATAU.get() == False and ESATAB.get() == True and ESATAM.get() == False and CLEAR.get() == False:
+        groep = "ESA/TAB"
         filter_lijst()
-    elif PIAU.get() == False and PIAN.get() == False and PIAI.get() == True:
-        groep = "PIA/I"
+    elif ESATAU.get() == False and ESATAB.get() == False and ESATAM.get() == True and CLEAR.get() == False:
+        groep = "ESA/TAM"
         filter_lijst()
-    elif PIAU.get() == False and PIAN.get() == False and PIAI.get() == False:
-        groep = ""
-        fil_lijst = []
+    elif ESATAU.get() == False and ESATAB.get() == False and ESATAM.get() == False and CLEAR.get() == True:
+        groep = "NONE"
         filter_lijst()
 
 
-def updatetime():
+
+
+def updateTime():
     now = datetime.datetime.now()
     time_string = now.strftime("Datum: %d-%m-%Y  Tijd:  %H:%M:%S")
     print(time_string)
@@ -118,11 +153,14 @@ def updatetime():
 
 def filter_lijst():
     global fil_lijst
-    for item in lijst:
-        if item.groep == groep:
-            fil_lijst.append(item)
-            print(item.naam)
-            knoppen()
+    if groep=='NONE':
+        clearFrame()
+    else:
+        for item in lijst:
+            if item.groep == groep:
+                fil_lijst.append(item)
+                print(item.naam)
+                knoppen()
 
 
 # if groep == "":
@@ -131,9 +169,9 @@ def filter_lijst():
 # print("lijst leeg")
 
 
-def startclock():
+def startClock():
     while True:
-        updatetime()
+        updateTime()
         time.sleep(1)
 
 
@@ -146,7 +184,7 @@ def techniek():
 def functie_exit():
     mbox = messagebox.askquestion("Exit", "Bent u zeker om het program te verlaten?", icon="warning")
     if mbox == "yes":
-        destroyAllWindows()
+        destroyAllWindows
         root.destroy()
     else:
         pass
@@ -178,9 +216,9 @@ def setStatusBalk(label: tk.Label, aantalTechniekers):
 
 terugMelding = tk.Label
 
-
-# def meldAan(b: tkMac.Button, item: Persoon, label: tk.Label):
+#def meldAan(b: tkMac.Button, item: Persoon, label: tk.Label):
 def meldAan(b: Button, item: Persoon, label: tk.Label):
+
     global aantalTechniekers
     if not item.aangemeld:
         terugMelding = (" " + item.voornaam + " is aangemeld.")
@@ -202,29 +240,6 @@ def meldAan(b: Button, item: Persoon, label: tk.Label):
     print(progBar["value"])
 
 
-bkIndienst = FALSE
-
-
-def busk():
-    global bkIndienst
-    global lblBuskot
-    print("controle")
-    print(bkIndienst)
-    if not bkIndienst:
-        buskot["text"] = "IN"
-        lblBuskot["text"] = "Buskot in dienst! "
-        buskot["bg"] = "green"
-        bkIndienst = True
-        print("in")
-
-    else:
-        buskot["text"] = "Uit"
-        lblBuskot["text"] = "Buskot uit dienst!"
-        buskot["bg"] = "red"
-        bkIndienst = FALSE
-        print("uit")
-
-
 def clearFrame():
     # destroy all widgets from frame
     for widget in middleFrame.winfo_children():
@@ -237,35 +252,34 @@ def clearFrame():
 
 def knoppen():
     i = 0
-    if fil_lijst == []:
+    if len(fil_lijst) == 0:
         print(len(fil_lijst))
         clearFrame()
     else:
         for item in fil_lijst:
             # Labels voor de drukknoppen maken
-            label = tk.Label(middleFrame, text=item.volledigeNaam).grid(row=i, column=0, padx=16)
+            label = tk.Label(middleFrame, text=item.volledigeNaam, background=background, font=('Ariel', 12),).grid(row=i, column=0, pady=10)
             # Drukknoppen maken (pad hier geef je de grote van de knop mee weer)
-            b = Button(middleFrame, text="Afgemeld", fg="black", padx=8, pady=8, bg=item.bg, width=10,
-                       highlightbackground="white")
+            b = Button(middleFrame, text="Afgemeld", fg="black", bg=item.bg, width=15, height=2,
+                             highlightbackground=background)
             b["command"] = lambda b=b, item=item: meldAan(b, item, labelStatus)
-            b.grid(row=i, column=1)
+            b.grid(row=i, column=1, sticky="w", padx=75, pady=10)
             # Invoervakken definieren
-            stringVar = tk.StringVar()
-            tk.Entry(middleFrame, textvariable=stringVar, font=('Ariel', 10)).grid(row=i, column=3, padx=10, pady=10)
-            t = Button(middleFrame, text="Tijd", fg="black", padx=16, pady=16, width=1, height=1,
-                       highlightbackground="white")
+            #label2 = tk.Label(middleFrame, text="Import status", font=('Ariel', 12),).grid(row=i, column=2, pady=10)
+            #stringVar = tk.StringVar()
+            #tk.Entry(middleFrame, textvariable=stringVar, font=('Ariel', 10)).grid(row=i, column=2, sticky="w")
+            #t = Button(middleFrame, text="Tijd", fg="black", padx=10, pady=10, width=1, height=1,
+            #                 highlightbackground="white")
             # t["command"] = lambda t=t, item=item: meldAan(t, item, labelStatus)
-            t.grid(row=i, column=4)
+            #t.grid(row=i, column=4)
             i += 1
             print(i)
 
-        buskot.grid(row=i, column=0)
-        lblBuskot.grid(row=i, column=1)
 
 
 ########################## Menu ############################
 
-menuBar = tk.Menu(root)
+menuBar = tk.Menu(root,background=background)
 root.config(menu=menuBar)
 file = tk.Menu(menuBar, tearoff=0)
 techniekers = tk.Menu(menuBar, tearoff=0)
@@ -275,22 +289,14 @@ SAP = tk.Menu(menuBar, tearoff=0)
 menuBar.add_cascade(label="File", menu=file)
 menuBar.add_cascade(label="Techniekers", menu=techniekers)
 menuBar.add_cascade(label="About", menu=about)
-file.add_cascade(label="SAP", menu=SAP)
 file.add_cascade(label="Cluster", menu=cluster)
-cluster.add_checkbutton(label="PIA/U", variable=PIAU, command=groepSelectie)
-cluster.add_checkbutton(label="PIA/N", variable=PIAN, command=groepSelectie)
-cluster.add_checkbutton(label="PIA/I", variable=PIAI, command=groepSelectie)
-SAP.add_command(label="Overzicht IW65", command=sap.main)
-SAP.add_command(label="Vergunningen D700")
-SAP.add_command(label="Overzicht Meldingen")
+cluster.add_checkbutton(label="ESA/TAU", variable=ESATAU, command=groepSelectie)
+cluster.add_checkbutton(label="ESA/TAB", variable=ESATAB, command=groepSelectie)
+cluster.add_checkbutton(label="ESA/TAM", variable=ESATAM, command=groepSelectie)
 file.add_command(label="Exit", command=functie_exit)
 techniekers.add_command(label="Techniekers")
 about.add_command(label="About", command=About.main)
 
-buskot = Button(middleFrame, text="Uit", font=("Ariel", 10, "italic"), pady=20, width=10, height=1,
-                bg="red", highlightbackground="white", anchor="center", command=busk)
-
-lblBuskot = tk.Label(middleFrame, text="Buskot uit dienst!", font=("Ariel", 20, "italic"), pady=10)
 
 ############################## Label packs #####################
 labelStatus.pack(side=TOP, fill=X)
@@ -298,7 +304,7 @@ labelDate.pack(anchor="e")
 progBar.pack(side=RIGHT)
 labelterugMelding.pack(side=LEFT, fill=X)
 
-t1 = threading.Thread(target=startclock)
+t1 = threading.Thread(target=startClock)
 t1.start()
 
 root.mainloop()
