@@ -48,9 +48,9 @@ KLEUR_PER_STATUS = {
 FONT_TITLE  = ("Segoe UI", 18, "bold")
 FONT_HEADER = ("Segoe UI", 10, "bold")
 FONT_NAME   = ("Segoe UI", 12, "bold")
-FONT_BUTTON = ("Segoe UI", 12, "bold")
+FONT_BUTTON = ("Segoe UI", 9, "bold")
 FONT_STATUS = ("Segoe UI", 27, "bold")
-FONT_SMALL  = ("Segoe UI", 12)
+FONT_SMALL  = ("Segoe UI", 9)
 
 KOL_NAAM      = 220
 KOL_STATUS    = 110
@@ -59,7 +59,7 @@ KOL_OPMERKING = 200
 RIJ_HOOGTE    = 44
 
 TOTALE_LIJST_BREEDTE = KOL_NAAM + KOL_STATUS + KOL_DAG + KOL_OPMERKING
-VENSTER_BREEDTE = TOTALE_LIJST_BREEDTE + 60
+VENSTER_BREEDTE = TOTALE_LIJST_BREEDTE + 80
 
 VUURWERK_KLEUREN = [
     "#ef4444", "#f59e0b", "#10b981", "#3b82f6",
@@ -475,10 +475,13 @@ class AanmeldApp:
             padx=(0, 8), pady=4,
         )
 
-        if jarig:
-            bg, fg, tekst = BIRTHDAY, "#ffffff", "🎉 Jarig"
-        elif p.aangemeld:
+        # --- Logica voor de knop ---
+        # Als de persoon is aangemeld, heeft de normale status voorrang.
+        # Alleen als de persoon NIET is aangemeld en JARIG is, tonen we de verjaardagsstatus.
+        if p.aangemeld:
             bg, fg, tekst = SUCCESS, "#ffffff", "Aangemeld"
+        elif jarig:
+            bg, fg, tekst = BIRTHDAY, "#ffffff", "🎉 Jarig"
         else:
             bg, fg, tekst = DANGER, "#ffffff", "Afgemeld"
 

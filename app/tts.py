@@ -20,6 +20,17 @@ except ImportError:
 
 from .models import Persoon
 
+# Initialiseer pyttsx3 direct in de hoofd-thread om COM-fouten op Windows te voorkomen
+_WINDOWS_TTS = None
+if platform.system() == "Windows" and pyttsx3 is not None:
+    try:
+        import pythoncom
+        pythoncom.CoInitialize()
+        _WINDOWS_TTS = pyttsx3.init()
+    except Exception as e:
+        print(f"[TTS] Windows init faalt: {e}")
+        _WINDOWS_TTS = None
+
 
 class Speaker:
     def __init__(
@@ -39,8 +50,8 @@ class Speaker:
         self.liedje_naam = liedje_naam
 
         self._lock = threading.Lock()
-        self._engine = None
-        self._engine_broken = False
+        self._engine = _WINDOWS_TTS
+        self._engine_broken = (_WINDOWS_TTS is None and platform.system() == "Windows")
 
         self._say_pad = None
         if platform.system() == "Darwin":
@@ -54,7 +65,7 @@ class Speaker:
 
         if not self.enabled:
             return
-        if pyttsx3 is None and not self._say_pad:
+        if pyttsx3 is None and not self._say_pad and platform.system() != "Windows":
             print("[TTS] geen spraak-engine beschikbaar.")
             self.enabled = False
 
@@ -156,10 +167,10 @@ class Speaker:
                 "Hiep hiep hoera, hiep hiep hoera, "
                 "hiep hiep hoeraaaa, voor jou!"
             )
-            if not self._engine_broken and pyttsx3 is not None:
+            
+            # Probeer pyttsx3 (alleen als die niet kapot is)
+            if not self._engine_broken and self._engine is not None:
                 try:
-                    if self._engine is None:
-                        self._engine = pyttsx3.init()
                     self._engine.setProperty("rate", 120)
                     self._engine.say(tekst)
                     self._engine.runAndWait()
@@ -168,51 +179,58 @@ class Speaker:
                 except Exception as e:
                     print(f"[TTS] zingen faalt: {e}")
                     self._engine_broken = True
-            if self._say_pad:
-                try:
-                    subprocess.run(
-                        [self._say_pad, "-r", "120", tekst],
-                        check=False, timeout=30,
-                    )
-                except Exception:
-                    pass
+            
+            # Fallback
+            self._spreek_fallback(tekst, rate=120)
 
     # ---------- Spraak intern ----------
     def _spreek(self, tekst: str) -> None:
         with self._lock:
-            if not self._engine_broken and pyttsx3 is not None:
-                if self._spreek_met_pyttsx3(tekst):
+            if not self._engine_broken and self._engine is not None:
+                try:
+                    self._engine.setProperty("rate", self.rate)
+                    self._engine.setProperty("volume", self.volume)
+                    if self.taal:
+                        for stem in self._engine.getProperty("voices"):
+                            sid = (getattr(stem, "id", "") or "").lower()
+                            sname = (getattr(stem, "name", "") or "").lower()
+                            if self.taal in sid or self.taal in sname:
+                                self._engine.setProperty("voice", stem.id)
+                                break
+                    self._engine.say(tekst)
+                    self._engine.runAndWait()
                     return
-                self._engine_broken = True
-            if self._say_pad:
-                self._spreek_met_say(tekst)
+                except Exception as e:
+                    print(f"[TTS] pyttsx3 faalt, fallback: {e}")
+                    self._engine_broken = True
 
-    def _spreek_met_pyttsx3(self, tekst: str) -> bool:
-        try:
-            if self._engine is None:
-                self._engine = pyttsx3.init()
-                self._engine.setProperty("rate", self.rate)
-                self._engine.setProperty("volume", self.volume)
-                if self.taal:
-                    for stem in self._engine.getProperty("voices"):
-                        sid = (getattr(stem, "id", "") or "").lower()
-                        sname = (getattr(stem, "name", "") or "").lower()
-                        if self.taal in sid or self.taal in sname:
-                            self._engine.setProperty("voice", stem.id)
-                            break
-            self._engine.say(tekst)
-            self._engine.runAndWait()
-            return True
-        except Exception as e:
-            print(f"[TTS] pyttsx3 faalt, fallback: {e}")
-            self._engine = None
-            return False
+            # Fallback als pyttsx3 faalt
+            self._spreek_fallback(tekst, rate=self.rate)
 
-    def _spreek_met_say(self, tekst: str) -> None:
+    def _spreek_fallback(self, tekst: str, rate: int) -> None:
+        """Fallback: macOS say, Windows PowerShell, of Linux espeak."""
         try:
-            subprocess.run(
-                [self._say_pad, "-r", str(self.rate), tekst],
-                check=False, timeout=30,
-            )
+            if platform.system() == "Darwin" and self._say_pad:
+                subprocess.run(
+                    [self._say_pad, "-r", str(rate), tekst],
+                    check=False, timeout=30,
+                )
+            elif platform.system() == "Windows":
+                # Gebruik PowerShell voor native Windows TTS
+                ps_script = (
+                    "Add-Type -AssemblyName System.Speech; "
+                    "(New-Object System.Speech.Synthesis.SpeechSynthesizer)"
+                    f".Speak('{tekst}')"
+                )
+                subprocess.run(
+                    ["powershell", "-Command", ps_script],
+                    check=False, timeout=30,
+                    creationflags=0x08000000 # CREATE_NO_WINDOW (verbergt de zwarte flits)
+                )
+            elif platform.system() == "Linux":
+                subprocess.run(
+                    ["espeak", "-s", str(rate), tekst],
+                    check=False, timeout=30,
+                )
         except Exception as e:
-            print(f"[TTS] say faalt: {e}")
+            print(f"[TTS] fallback faalt: {e}")
