@@ -476,7 +476,7 @@ class AanmeldApp:
         )
 
         # --- Logica voor de knop ---
-        # Als de persoon is aangemeld, heeft de normale status voorrang.
+        # Als de persoon is aangemeld, heeft de normale groene status voorrang.
         # Alleen als de persoon NIET is aangemeld en JARIG is, tonen we de verjaardagsstatus.
         if p.aangemeld:
             bg, fg, tekst = SUCCESS, "#ffffff", "Aangemeld"
