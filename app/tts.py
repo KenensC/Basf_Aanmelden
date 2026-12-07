@@ -85,7 +85,7 @@ class Speaker:
         self.zeg(f"Goeiemorgen {persoon.voornaam}, fijne werkdag!")
 
     def veilig_thuis(self, persoon: Persoon) -> None:
-        self.zeg(f"Veilig thuis, {persoon.voornaam}!")
+        self.zeg(f"Tot morgen, {persoon.voornaam}!")
 
     def feliciteer(self, personen: Iterable[Persoon]) -> None:
         personen = list(personen)
@@ -165,7 +165,6 @@ class Speaker:
                 return
             tekst = (
                 "Hiep hiep hoera, hiep hiep hoera, "
-                "hiep hiep hoeraaaa, voor jou!"
             )
             
             # Probeer pyttsx3 (alleen als die niet kapot is)
