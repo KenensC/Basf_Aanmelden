@@ -1,0 +1,199 @@
+================================================================================
+                     ONLINE ANALYSE BASF — AANMELDAPP
+                        HANDLEIDING VOOR GEBRUIKERS
+================================================================================
+
+Versie:        1.2.0
+Datum:         December 2026
+Ontwikkelaar:  Christoph Kenens
+
+--------------------------------------------------------------------------------
+1. WAT DOET DEZE APP?
+--------------------------------------------------------------------------------
+
+Deze app registreert de aanwezigheid van techniekers op de werkvloer.
+Je kan per technieker zien:
+  - Of hij/zij vandaag aanwezig, afwezig, op verlof, op opleiding, ziek, ...
+    is.
+  - Wat zijn/haar dagplanning is (uit de Google Spreadsheet).
+  - Eventuele opmerkingen (bv. "Stopt om 14u" of "Morgen: Kerstmis").
+
+Bij aanmelden spreekt de app een persoonlijke begroeting uit. Bij afmelden
+wenst de app de technieker een veilige thuisreis. Op verjaardagen wordt de
+technieker extra in de bloemetjes gezet met een liedje en een vuurwerk-animatie.
+
+--------------------------------------------------------------------------------
+2. OPSTARTEN
+--------------------------------------------------------------------------------
+
+1. Dubbelklik op het programma (of start via de terminal: python main.py).
+2. De app onthoudt de laatste cluster die je gebruikte.
+3. Wil je een andere cluster? Ga naar het menu:
+   Bestand → Cluster → [naam van de cluster]
+
+--------------------------------------------------------------------------------
+3. HET SCHERM
+--------------------------------------------------------------------------------
+
+Bovenaan ziet u:
+  - De titel "Aanwezigheid · [cluster]"
+  - De datum en het uur
+
+Daaronder de lijst met techniekers, met per technieker:
+  - NAAM
+  - STATUS-knop (Aangemeld / Afgemeld / Jarig)
+  - DAG (Verlof, Werken, Glijden, Opleiding, Ziek, Thuis, Part-time rust,
+    Flex, Thuiswerk, China)
+  - OPMERKING (vrije tekst of automatische uitleg)
+
+Onderaan ziet u:
+  - Het aantal aanwezige techniekers (groot, gecentreerd)
+  - Een progressiebalk (verschijnt kort na een actie)
+  - Een statusbalk met de laatste melding
+
+--------------------------------------------------------------------------------
+4. AAN- EN AFMELDEN
+--------------------------------------------------------------------------------
+
+Klik op de STATUS-knop naast een naam om aan of af te melden.
+
+  - Bij AANMELDEN:
+    - De knop wordt groen.
+    - De stem zegt: "Goeiemorgen [voornaam], fijne werkdag!"
+    - De teller onderaan verhoogt met 1.
+
+  - Bij AFMELDEN:
+    - De knop wordt rood.
+    - De stem zegt: "Veilig thuis, [voornaam]!"
+    - De teller onderaan verlaagt met 1.
+
+De status blijft bewaard zolang de app open staat. Bij herstart wordt de
+status van vandaag opnieuw geladen uit de database.
+
+--------------------------------------------------------------------------------
+5. DAG- EN OPMERKINGSKOLOM (automatisch)
+--------------------------------------------------------------------------------
+
+De kolommen DAG en OPMERKING worden automatisch gevuld op basis van:
+
+  A) De Google Spreadsheet (als je een cluster hebt gekozen)
+  B) De feestdagen die je zelf hebt toegevoegd
+  C) Of het weekend is
+
+Betekenis van de codes in de spreadsheet:
+
+  X of G  → Verlof
+  O       → Opleiding
+  Z       → Ziek
+  P       → Part-time rust
+  FLX     → Flex
+  THW     → Thuiswerk
+  C       → China
+  9u, 14u → Glijden ("Start om 9u" of "Stopt om 14u")
+  (leeg)  → Werken
+
+Tip: je kan in de spreadsheet op de tweede regel van een cel een
+opmerking typen. De app voegt die automatisch toe aan de opmerkingenkolom.
+(Voorbeeld: cel met "14u" en daaronder "Tandarts" → toont "Glijden" en
+"Stopt om 14u - Tandarts").
+
+--------------------------------------------------------------------------------
+6. FEESTDAGEN BEHEREN
+--------------------------------------------------------------------------------
+
+Menu → Beheer → Feestdagen beheren...
+
+Hier kan je:
+  - Een nieuwe feestdag toevoegen (datum in JJJJ-MM-DD, omschrijving).
+  - Een bestaande feestdag verwijderen (met bevestiging).
+
+Effect:
+  - Op de feestdag zelf: iedereen krijgt "Thuis" met de omschrijving
+    (bv. "Kerstmis") als opmerking.
+  - Op de dag vóór een feestdag: de opmerking wordt aangevuld met
+    "Morgen: [omschrijving]" als herinnering.
+
+--------------------------------------------------------------------------------
+7. NAAM-MAPPING BEHEREN
+--------------------------------------------------------------------------------
+
+Menu → Beheer → Naam-mapping beheren...
+
+Soms staat een technieker in de Google Sheet met een afkorting (bv. "Luc DS").
+Hier kan je de afkorting koppelen aan de volledige naam zoals die in de
+database staat (bv. "Luc De Somviele").
+
+  - Voeg een nieuwe mapping toe via de invulvelden.
+  - Verwijder een bestaande mapping (met bevestiging).
+
+--------------------------------------------------------------------------------
+8. DATABASE BEHEREN
+--------------------------------------------------------------------------------
+
+Menu → Beheer → Database bewerken...
+
+Hier kan je:
+  - Nieuwe techniekers toevoegen.
+  - Bestaande techniekers bewerken (voornaam, achternaam, groep,
+    verjaardag, telefoon, opmerking).
+  - De VOLGORDE aanpassen (1 = bovenaan de lijst).
+  - Techniekers verwijderen.
+
+Verjaardag wordt ingegeven als JJJJ-MM-DD (bv. 1985-05-17). Op de
+verjaardag zelf krijgt de technieker:
+  - Een felicitatie via spraak.
+  - Een verjaardagsliedje (bestandsnaam instelbaar in de instellingen).
+  - Een fullscreen vuurwerk-animatie met zijn/haar naam in het groot.
+
+--------------------------------------------------------------------------------
+9. GOOGLE SHEET INSTELLEN (eenmalig of jaarlijks)
+--------------------------------------------------------------------------------
+
+Menu → Beheer → Instellingen (Google Sheet)...
+
+Vul in:
+  - Spreadsheet URL: de link naar de Google Sheet (zonder #gid=...)
+  - GID voor elke cluster: het cijfer achter "#gid=" in de URL wanneer je
+    op het juiste tabblad klikt.
+  - Synchronisatie-interval (in minuten): standaard 1 minuut. Verhoog
+    dit als je een trager netwerk hebt of om Google-quota te sparen.
+  - Bestandsnaam verjaardagsliedje: bijvoorbeeld happy_birthday.mp3.
+
+Belangrijk:
+  - De Google Sheet moet op "Iedereen met de link kan bekijken" staan.
+  - De URL en GID's worden onthouden in config.ini. Je hoeft dit dus maar
+    één keer per jaar aan te passen.
+
+--------------------------------------------------------------------------------
+10. HANDMATIG SYNCHRONISEREN
+--------------------------------------------------------------------------------
+
+Menu → Beheer → Sync Google Sheet nu
+
+Dit forceert een onmiddellijke synchronisatie zonder te wachten op de
+automatische cyclus (interval instelbaar in de instellingen).
+
+--------------------------------------------------------------------------------
+11. FOUTMELDINGEN / PROBLEMEN
+--------------------------------------------------------------------------------
+
+- "Geen Google Sheet URL ingesteld": ga naar Instellingen.
+- "Fout bij ophalen: SSL...": zie de technische handleiding.
+- "Kolom voor vandaag niet gevonden": controleer of de juiste maand
+  in de spreadsheet staat.
+- "Naam NIET GEVONDEN in groep [naam]": voeg de naam-mapping toe via
+  Beheer → Naam-mapping beheren, of corrigeer de naam in de spreadsheet.
+  De app zoekt nu specifiek binnen de gekozen cluster, dus dubbele namen
+  in andere clusters storen niet meer.
+
+--------------------------------------------------------------------------------
+12. AFSLUITEN
+--------------------------------------------------------------------------------
+
+Menu → Bestand → Afsluiten (of sluit het venster).
+
+De app slaat alle wijzigingen automatisch op in de database.
+
+================================================================================
+                              EINDE HANDLEIDING
+================================================================================

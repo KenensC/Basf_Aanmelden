@@ -1,0 +1,309 @@
+================================================================================
+                     ONLINE ANALYSE BASF — AANMELDAPP
+                       TECHNISCHE HANDLEIDING
+================================================================================
+
+Versie:        1.2.0
+Datum:         December 2026
+Auteur:        Christoph Kenens
+
+--------------------------------------------------------------------------------
+1. PROJECTSTRUCTUUR
+--------------------------------------------------------------------------------
+
+project/
+├── main.py                     Startpunt van de applicatie.
+├── config.ini                  Configuratiebestand.
+├── requirements.txt            Benodigde Python-pakketten.
+├── assets/
+│   └── happy_birthday.mp3      Verjaardagsliedje (naam instelbaar).
+├── data/
+│   └── techniekers.db          SQLite-database.
+├── docs/
+│   ├── handleiding_gebruiker.txt
+│   └── handleiding_technisch.txt
+└── app/
+    ├── __init__.py
+    ├── config_manager.py       Leest/schrijft config.ini.
+    ├── database.py             SQLite-laag.
+    ├── db_editor.py            GUI voor database-beheer.
+    ├── feestdagen_dialog.py    GUI voor feestdagen-beheer.
+    ├── google_sheet_reader.py  CSV-export van Google Sheet lezen.
+    ├── models.py               Dataclass Persoon.
+    ├── naam_mapping_dialog.py  GUI voor naam-mapping-beheer.
+    ├── seed_data.py            Initiële vulling van de database.
+    ├── settings_dialog.py      GUI voor URL/GID-instellingen.
+    ├── tts.py                  Spraak + muziek.
+    └── ui.py                   Hoofdvenster + alle logica.
+
+--------------------------------------------------------------------------------
+2. ARCHITECTUUR
+--------------------------------------------------------------------------------
+
+Lagen:
+
+  ┌──────────────────────────────────────────────┐
+  │  UI-laag (ui.py, dialogs)                    │
+  │  - Tkinter-vensters                          │
+  │  - Achtergrond-thread voor sync              │
+  └───────────────┬──────────────────────────────┘
+                  │
+  ┌───────────────▼──────────────────────────────┐
+  │  Domein-laag (models.py)                     │
+  └───────────────┬──────────────────────────────┘
+                  │
+  ┌───────────────▼──────────────────────────────┐
+  │  Data-laag (database.py, google_sheet_reader)│
+  │  - SQLite                                    │
+  │  - CSV-parsing                               │
+  └───────────────┬──────────────────────────────┘
+                  │
+  ┌───────────────▼──────────────────────────────┐
+  │  Externe systemen                            │
+  │  - Google Spreadsheet (CSV-export)           │
+  │  - SQLite-bestand                            │
+  └──────────────────────────────────────────────┘
+
+--------------------------------------------------------------------------------
+3. OPSTARTFLOW
+--------------------------------------------------------------------------------
+
+main.py:
+  1. Leest config.ini via ConfigManager.
+  2. Maakt een Database-object op basis van DATABASE.pad.
+  3. Roept seed_if_empty() aan → vult DB met 37 techniekers als leeg.
+  4. Maakt een Speaker-object aan:
+        - assets_pad = cfg.assets_pad()
+        - liedje_naam = cfg.get_verjaardagslied()
+  5. Leest de GROEPEN.lijst uit config.ini.
+  6. Roept ui.start(db, speaker, groepen, cfg) aan.
+  7. ui.start() opent het Tk-venster (AanmeldApp).
+  8. In AanmeldApp.__init__ wordt de Google Sheet-thread gestart.
+
+--------------------------------------------------------------------------------
+4. DATABASE (app/database.py)
+--------------------------------------------------------------------------------
+
+Tabellen:
+
+  techniekers:
+    id            INTEGER PK AUTOINCREMENT
+    voornaam      TEXT
+    achternaam    TEXT
+    groep         TEXT           (bv. "ESA/TAU")
+    verjaardag    TEXT           (ISO: YYYY-MM-DD of NULL)
+    actief        INTEGER        (1 = ja, 0 = nee)
+    telefoon      TEXT
+    opmerking     TEXT
+    dag_status    TEXT           (wordt door sync gevuld)
+    dag_opmerking TEXT           (wordt door sync gevuld)
+    volgorde      INTEGER        (bepaalt sortering in de UI, 999 = achteraan)
+
+  aanwezigheid_log:
+    id            INTEGER PK AUTOINCREMENT
+    technieker_id INTEGER FK → techniekers.id
+    datum         TEXT           (YYYY-MM-DD)
+    tijd          TEXT           (HH:MM:SS)
+    actie         TEXT           ('AAN' of 'AF')
+
+  feestdagen:
+    datum         TEXT PK        (YYYY-MM-DD)
+    omschrijving  TEXT
+
+Belangrijke methodes:
+  - per_groep(groep) → sorteert op 'volgorde', dan achternaam/voornaam.
+  - update_dag_status_per_naam(naam, status, opmerking, groep)
+        → zoekt binnen de opgegeven groep!
+  - reset_alle_dag_statussen()
+  - is_feestdag(datum)
+  - log_aanwezigheid(technieker_id, actie)
+
+Migratie: bij openen van een bestaande DB worden de kolommen
+dag_status, dag_opmerking en volgorde automatisch toegevoegd indien nodig.
+
+--------------------------------------------------------------------------------
+5. GOOGLE SHEET LEZEN (app/google_sheet_reader.py)
+--------------------------------------------------------------------------------
+
+We gebruiken de publieke CSV-export-URL:
+
+  https://docs.google.com/spreadsheets/d/{SHEET_ID}/export?format=csv&gid={GID}
+
+Werkt enkel als de Sheet op "Iedereen met de link kan bekijken" staat.
+
+Stappen in haal_dagplanning_op(url, gid, naam_mapping):
+  1. Bouw de export-URL.
+  2. URL openen met urllib.request (aangepaste User-Agent).
+  3. CSV parsen met csv.reader.
+  4. Datum bepalen (datetime.date.today() + TEST_DAGEN_VOORUIT).
+  5. Zoek de kolom met de datum (in de bovenste 3 rijen).
+  6. Weekend-check (rij eronder).
+  7. Loop door rij 5 t/m laatste rij, naam uit kolom 0/1.
+  8. Lees celwaarde in de gevonden kolom.
+  9. vertaal_code() → (status, opmerking).
+  10. Pas naam_mapping toe (uit config.ini, hoofdletterongevoelig).
+  11. Return dict { naam: (status, opmerking) }.
+
+SSL: Op macOS is de standaard Python-installatie soms niet voorzien van
+CA-certificaten. We gebruiken daarom:
+
+    _SSL_CONTEXT = ssl.create_default_context()
+    _SSL_CONTEXT.check_hostname = False
+    _SSL_CONTEXT.verify_mode = ssl.CERT_NONE
+
+Voor productie met gevoelige data: gebruik certifi.
+
+--------------------------------------------------------------------------------
+6. CODE-VERTALING (vertaal_code)
+--------------------------------------------------------------------------------
+
+  - Eerste regel = hoofdcode, tweede regel(en) = handmatige opmerking.
+  - Codes:
+      X, G       → Verlof
+      O          → Opleiding
+      Z          → Ziek
+      P          → Part-time rust
+      FLX        → Flex
+      THW        → Thuiswerk
+      C          → China
+      [getal]    → Glijden, "Start om ..." of "Stopt om ..."
+      [vrije tekst] → Werken, tekst als opmerking
+      (leeg)     → Werken
+  - Automatische opmerking + handmatige opmerking via " - ".
+
+--------------------------------------------------------------------------------
+7. SYNC-LOGICA (app/ui.py → _sync_google_sheet)
+--------------------------------------------------------------------------------
+
+De achtergrond-thread draait elke N minuten (uit config).
+
+Per cyclus:
+  1. Haal URL en GID op (per cluster).
+  2. haal_dagplanning_op(url, gid, naam_mapping).
+  3. reset_alle_dag_statussen().
+  4. Bepaal of vandaag weekend is (vandaag.weekday() >= 5).
+  5. Als vandaag feestdag is: basis_status = "Thuis" + omschrijving.
+  6. Als vandaag weekend is: basis_status = "Thuis" + "Weekend".
+  7. Basisstatus → voor ALLE techniekers in de groep.
+     Anders → planning uit de sheet.
+  8. De update wordt gedaan via:
+         db.update_dag_status_per_naam(naam, status, opmerking, groep)
+     De groep-parameter is cruciaal: de database zoekt enkel binnen de
+     geselecteerde cluster. Hierdoor kunnen dubbele voornamen in
+     verschillende clusters (bv. "Patrick") elkaar niet meer storen.
+  9. Bepaal _herinnering_morgen (alleen als morgen een feestdag is).
+  10. _ui_queue.put(("refresh", None)).
+
+De thread heeft een try/except, zodat een netwerkfout de sync-lus niet
+stopt. De Event _sync_stop zorgt voor een nette afsluiting.
+
+--------------------------------------------------------------------------------
+8. UI-HERBOUW (app/ui.py → _maak_rij)
+--------------------------------------------------------------------------------
+
+Per technieker:
+  - Label met naam (en 🎂 als jarig).
+  - Knop "Aangemeld"/"Afgemeld"/"🎉 Jarig".
+  - Label met dag_status (kleur uit KLEUR_PER_STATUS).
+  - Label met opmerking + eventuele live-herinnering.
+
+De live-herinnering ("Morgen: Kerstmis") wordt enkel in de UI gezet,
+niet in de database. Zo kan de tekst nooit dubbel opgestapeld worden.
+
+--------------------------------------------------------------------------------
+9. SPRAK & MUZIEK (app/tts.py)
+--------------------------------------------------------------------------------
+
+De Speaker-klasse gebruikt drie technieken, in volgorde:
+  1. pyttsx3 (SAPI5 / NSSS / espeak).
+  2. macOS `say`-commando (fallback als pyttsx3 faalt).
+  3. pygame.mixer of `afplay` (voor het liedje).
+
+Methodes:
+  - zeg(tekst): spreekt tekst asynchroon.
+  - goeie_morgen(persoon), veilig_thuis(persoon), feliciteer([persoon]).
+  - speel_verjaardagslied(): zoekt assets/<liedje_naam> en speelt die.
+        Als niet gevonden → TTS "Hiep hiep hoera".
+  - set_liedje_naam(naam): past de bestandsnaam aan.
+
+--------------------------------------------------------------------------------
+10. VUURWERK-ANIMATIE (app/ui.py → _vuurwerk_frame)
+--------------------------------------------------------------------------------
+
+Apart Toplevel-venster (fullscreen, zwart) toont:
+  - Grote naam in het midden (groeit, pulseert, kleurt).
+  - Vonken die wegschieten.
+  - Escape sluit vroegtijdig.
+Animatie via root.after(40, self._vuurwerk_frame).
+
+--------------------------------------------------------------------------------
+11. CONFIGURATIE (config.ini)
+--------------------------------------------------------------------------------
+
+  [APP]         titel, tts_enabled
+  [DATABASE]    pad
+  [TTS]         rate, volume, taal, verjaardagslied
+  [GROEPEN]     lijst
+  [STATE]       laatste_cluster
+  [ASSETS]      pad
+  [GOOGLE_SHEET]
+      url
+      cluster_gid_<cluster>
+      sync_interval_min    ← in minuten!
+  [NAAM_MAPPING]
+      <afkorting> = <volledige naam>
+
+--------------------------------------------------------------------------------
+12. NAAM-MAPPING
+--------------------------------------------------------------------------------
+
+De mapping staat NIET meer in de code, maar in [NAAM_MAPPING] van
+config.ini. De UI biedt een beheervenster. De vergelijking is
+hoofdletterongevoelig: "luc ds", "Luc DS" en "LUC DS" matchen allemaal.
+
+--------------------------------------------------------------------------------
+13. TESTMODUS
+--------------------------------------------------------------------------------
+
+In google_sheet_reader.py staat:
+
+    TEST_DAGEN_VOORUIT = 0
+
+Zet op 1 om morgen te testen, enz. Vergeet niet terug te zetten op 0
+voor productie!
+
+--------------------------------------------------------------------------------
+14. BEKENDE BEPERKINGEN
+--------------------------------------------------------------------------------
+
+- CSV-export: notities (gele briefjes) worden NIET meegenomen — alleen
+  de platte tekst. Gebruik de tweede regel in de cel voor opmerkingen.
+- pyttsx3 werkt niet altijd op macOS; de app valt dan terug op `say`.
+- De Google Sheet moet publiek leesbaar zijn (of overstappen naar de
+  Google Sheets API met service accounts).
+- SSL-verificatie is uitgeschakeld (zie hoofdstuk 5).
+- Bij een netwerkstoring blijft de laatste data staan tot de volgende
+  geslaagde sync.
+
+--------------------------------------------------------------------------------
+15. UITBREIDINGEN (TOEKOMST)
+--------------------------------------------------------------------------------
+
+  - Overstap naar Google Sheets API met service account.
+  - Logging naar bestand (RotatingFileHandler).
+  - Rate-limiting / ETag-caching voor de CSV-export.
+  - Export van de aanwezigheidslog naar Excel.
+  - Automatische updates via een versie-check.
+  - PyInstaller-packaging tot een .app / .exe.
+
+--------------------------------------------------------------------------------
+16. CONTACT
+--------------------------------------------------------------------------------
+
+Ontwikkelaar: Christoph Kenens
+Project:      Online Analyse Basf — Aanmeldapp
+Versie:       1.2.0
+
+================================================================================
+                              EINDE DOCUMENT
+================================================================================

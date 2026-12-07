@@ -19,7 +19,8 @@ CREATE TABLE IF NOT EXISTS techniekers (
     telefoon      TEXT DEFAULT '',
     opmerking     TEXT DEFAULT '',
     dag_status    TEXT DEFAULT '',
-    dag_opmerking TEXT DEFAULT ''
+    dag_opmerking TEXT DEFAULT '',
+    volgorde      INTEGER DEFAULT 999
 );
 
 CREATE TABLE IF NOT EXISTS aanwezigheid_log (
@@ -29,6 +30,11 @@ CREATE TABLE IF NOT EXISTS aanwezigheid_log (
     tijd          TEXT NOT NULL,
     actie         TEXT NOT NULL CHECK (actie IN ('AAN','AF')),
     FOREIGN KEY (technieker_id) REFERENCES techniekers(id)
+);
+
+CREATE TABLE IF NOT EXISTS feestdagen (
+    datum         TEXT PRIMARY KEY,
+    omschrijving  TEXT NOT NULL
 );
 
 CREATE INDEX IF NOT EXISTS idx_log_datum ON aanwezigheid_log(datum);
@@ -60,19 +66,23 @@ class Database:
             self._conn.execute(
                 "ALTER TABLE techniekers ADD COLUMN dag_opmerking TEXT DEFAULT ''"
             )
+        if "volgorde" not in kolommen:
+            self._conn.execute(
+                "ALTER TABLE techniekers ADD COLUMN volgorde INTEGER DEFAULT 999"
+            )
         self._conn.commit()
 
     # ---------- Lezen ----------
     def alle_techniekers(self) -> list[Persoon]:
         rows = self._conn.execute(
-            "SELECT * FROM techniekers ORDER BY groep, achternaam, voornaam"
+            "SELECT * FROM techniekers ORDER BY groep, volgorde, achternaam, voornaam"
         ).fetchall()
         return [self._row_naar_persoon(r) for r in rows]
 
     def per_groep(self, groep: str) -> list[Persoon]:
         rows = self._conn.execute(
             "SELECT * FROM techniekers WHERE groep = ? AND actief = 1 "
-            "ORDER BY achternaam, voornaam",
+            "ORDER BY volgorde, achternaam, voornaam",
             (groep,),
         ).fetchall()
         return [self._row_naar_persoon(r) for r in rows]
@@ -81,8 +91,8 @@ class Database:
     def voeg_toe(self, p: Persoon) -> int:
         cur = self._conn.execute(
             "INSERT INTO techniekers (voornaam, achternaam, groep, verjaardag, "
-            "actief, telefoon, opmerking, dag_status, dag_opmerking) "
-            "VALUES (?,?,?,?,?,?,?,?,?)",
+            "actief, telefoon, opmerking, dag_status, dag_opmerking, volgorde) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?)",
             (
                 p.voornaam,
                 p.achternaam,
@@ -93,6 +103,7 @@ class Database:
                 p.opmerking,
                 p.dag_status,
                 p.dag_opmerking,
+                p.volgorde,
             ),
         )
         self._conn.commit()
@@ -110,7 +121,7 @@ class Database:
         self._conn.execute(
             "UPDATE techniekers SET voornaam = ?, achternaam = ?, "
             "groep = ?, verjaardag = ?, actief = ?, telefoon = ?, "
-            "opmerking = ? WHERE id = ?",
+            "opmerking = ?, volgorde = ? WHERE id = ?",
             (
                 p.voornaam,
                 p.achternaam,
@@ -119,6 +130,7 @@ class Database:
                 int(p.actief),
                 p.telefoon,
                 p.opmerking,
+                p.volgorde,
                 p.id,
             ),
         )
@@ -139,6 +151,74 @@ class Database:
             (status, opmerking, persoon_id),
         )
         self._conn.commit()
+
+    def update_dag_status_per_naam(
+        self, volledige_naam: str, status: str, opmerking: str, groep: str
+    ) -> bool:
+        """Werkt dag-status bij op basis van de volledige naam, 
+        STRICT BEPERKT tot de opgegeven groep (cluster).
+        """
+        naam_sheet = volledige_naam.strip()
+        if not naam_sheet:
+            return False
+
+        # 1. Exacte match (voornaam + achternaam)
+        cursor = self._conn.execute(
+            "UPDATE techniekers SET dag_status = ?, dag_opmerking = ? "
+            "WHERE (voornaam || ' ' || achternaam) = ? AND groep = ?",
+            (status, opmerking, naam_sheet, groep),
+        )
+        if cursor.rowcount > 0:
+            self._conn.commit()
+            print(f"  [DB] {naam_sheet} -> {status} (exact)")
+            return True
+
+        # 2. Splits in voornaam en achternaam-deel
+        delen = naam_sheet.split(" ", 1)
+        voornaam = delen[0].strip()
+        achternaam_deel = delen[1].strip() if len(delen) > 1 else ""
+
+        # 2a. Voornaam + achternaam begint met
+        if achternaam_deel:
+            cursor = self._conn.execute(
+                "UPDATE techniekers SET dag_status = ?, dag_opmerking = ? "
+                "WHERE voornaam = ? AND achternaam LIKE ? AND groep = ?",
+                (status, opmerking, voornaam, f"{achternaam_deel}%", groep),
+            )
+            if cursor.rowcount > 0:
+                self._conn.commit()
+                print(f"  [DB] {naam_sheet} -> {status} (voornaam + begin achternaam)")
+                return True
+
+        # 2b. Voornaam + achternaam bevat
+        if achternaam_deel:
+            cursor = self._conn.execute(
+                "UPDATE techniekers SET dag_status = ?, dag_opmerking = ? "
+                "WHERE voornaam = ? AND achternaam LIKE ? AND groep = ?",
+                (status, opmerking, voornaam, f"%{achternaam_deel}%", groep),
+            )
+            if cursor.rowcount > 0:
+                self._conn.commit()
+                print(f"  [DB] {naam_sheet} -> {status} (voornaam + bevat achternaam)")
+                return True
+
+        # 3. Enkel voornaam (als uniek binnen deze groep)
+        cursor = self._conn.execute(
+            "UPDATE techniekers SET dag_status = ?, dag_opmerking = ? "
+            "WHERE voornaam = ? AND groep = ?",
+            (status, opmerking, voornaam, groep),
+        )
+        if cursor.rowcount == 1:
+            self._conn.commit()
+            print(f"  [DB] {naam_sheet} -> {status} (voornaam uniek in groep)")
+            return True
+        elif cursor.rowcount > 1:
+            self._conn.rollback()
+            print(f"  [DB] WAARSCHUWING: '{voornaam}' is niet eenduidig binnen groep {groep}.")
+            return False
+
+        print(f"  [DB] {naam_sheet} NIET GEVONDEN in groep {groep}!")
+        return False
 
     def log_aanwezigheid(self, persoon_id: int, actie: str) -> None:
         nu = datetime.now()
@@ -172,6 +252,36 @@ class Database:
         ).fetchone()
         return row is not None
 
+    def reset_alle_dag_statussen(self) -> None:
+        self._conn.execute(
+            "UPDATE techniekers SET dag_status = '', dag_opmerking = ''"
+        )
+        self._conn.commit()
+
+    # ---------- Feestdagen ----------
+    def voeg_feestdag_toe(self, datum: str, omschrijving: str) -> None:
+        self._conn.execute(
+            "INSERT OR REPLACE INTO feestdagen (datum, omschrijving) VALUES (?, ?)",
+            (datum, omschrijving),
+        )
+        self._conn.commit()
+
+    def verwijder_feestdag(self, datum: str) -> None:
+        self._conn.execute("DELETE FROM feestdagen WHERE datum = ?", (datum,))
+        self._conn.commit()
+
+    def get_alle_feestdagen(self) -> list[tuple[str, str]]:
+        rows = self._conn.execute(
+            "SELECT datum, omschrijving FROM feestdagen ORDER BY datum"
+        ).fetchall()
+        return [(r["datum"], r["omschrijving"]) for r in rows]
+
+    def is_feestdag(self, datum: str) -> str | None:
+        row = self._conn.execute(
+            "SELECT omschrijving FROM feestdagen WHERE datum = ?", (datum,)
+        ).fetchone()
+        return row["omschrijving"] if row else None
+
     # ---------- Helpers ----------
     def _bestaat(self, voornaam: str, achternaam: str) -> bool:
         row = self._conn.execute(
@@ -198,6 +308,7 @@ class Database:
             opmerking=r["opmerking"] or "",
             dag_status=r["dag_status"] or "",
             dag_opmerking=r["dag_opmerking"] or "",
+            volgorde=r["volgorde"] or 999,
         )
 
     def close(self) -> None:

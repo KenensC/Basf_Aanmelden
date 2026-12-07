@@ -8,7 +8,6 @@ from typing import Optional
 from .database import Database
 from .models import Persoon
 
-# Zelfde lichte palet
 BG         = "#f5f7fa"
 CARD       = "#ffffff"
 TEXT       = "#1e293b"
@@ -38,7 +37,6 @@ class DatabaseEditor(tk.Toplevel):
 
         self._bouw()
 
-    # ================= Layout =================
     def _bouw(self) -> None:
         header = tk.Frame(self, background=BG)
         header.pack(fill=tk.X, padx=16, pady=(16, 8))
@@ -57,18 +55,18 @@ class DatabaseEditor(tk.Toplevel):
 
         tk.Frame(self, height=1, background=BORDER).pack(fill=tk.X, padx=16)
 
-        kolommen = ("id", "voornaam", "achternaam", "groep",
+        kolommen = ("id", "volgorde", "voornaam", "achternaam", "groep",
                     "verjaardag", "actief", "telefoon", "opmerking")
         koppen = {
-            "id": "ID", "voornaam": "Voornaam", "achternaam": "Achternaam",
-            "groep": "Groep", "verjaardag": "Verjaardag",
-            "actief": "Actief", "telefoon": "Telefoon",
-            "opmerking": "Opmerking",
+            "id": "ID", "volgorde": "Volgorde", "voornaam": "Voornaam",
+            "achternaam": "Achternaam", "groep": "Groep",
+            "verjaardag": "Verjaardag", "actief": "Actief",
+            "telefoon": "Telefoon", "opmerking": "Opmerking",
         }
         breedtes = {
-            "id": 40, "voornaam": 120, "achternaam": 130, "groep": 100,
-            "verjaardag": 100, "actief": 60, "telefoon": 110,
-            "opmerking": 200,
+            "id": 40, "volgorde": 70, "voornaam": 120, "achternaam": 130,
+            "groep": 100, "verjaardag": 100, "actief": 60,
+            "telefoon": 110, "opmerking": 200,
         }
 
         style = ttk.Style()
@@ -134,14 +132,13 @@ class DatabaseEditor(tk.Toplevel):
 
         self._laad()
 
-    # ================= Data =================
     def _laad(self) -> None:
         for item in self.tree.get_children():
             self.tree.delete(item)
 
         for p in self.db.alle_techniekers():
             self.tree.insert("", "end", values=(
-                p.id, p.voornaam, p.achternaam, p.groep,
+                p.id, p.volgorde, p.voornaam, p.achternaam, p.groep,
                 p.verjaardag.isoformat() if p.verjaardag else "",
                 "ja" if p.actief else "nee",
                 p.telefoon, p.opmerking,
@@ -153,7 +150,6 @@ class DatabaseEditor(tk.Toplevel):
             return None
         return int(self.tree.item(sel[0], "values")[0])
 
-    # ================= Acties =================
     def _nieuw(self) -> None:
         PersoonDialog(self, self.db, self.groepen, persoon=None,
                       on_save=self._laad)
@@ -210,7 +206,7 @@ class PersoonDialog(tk.Toplevel):
             "Technieker bewerken" if persoon else "Nieuwe technieker"
         )
         self.configure(background=BG)
-        self.geometry("420x520")
+        self.geometry("420x580") # Iets hoger voor het extra veld
         self.resizable(False, False)
         self.transient(parent)
         self.grab_set()
@@ -228,6 +224,7 @@ class PersoonDialog(tk.Toplevel):
              p.verjaardag.isoformat() if p and p.verjaardag else ""),
             ("Telefoon", "telefoon", p.telefoon if p else ""),
             ("Opmerking", "opmerking", p.opmerking if p else ""),
+            ("Volgorde (1 = bovenaan)", "volgorde", str(p.volgorde) if p else "999"),
         ]
 
         self._entries: dict[str, tk.Entry] = {}
@@ -288,6 +285,12 @@ class PersoonDialog(tk.Toplevel):
         verj_str = self._entries["verjaardag"].get().strip()
         telefoon = self._entries["telefoon"].get().strip()
         opmerking = self._entries["opmerking"].get().strip()
+        
+        try:
+            volgorde = int(self._entries["volgorde"].get().strip())
+        except ValueError:
+            messagebox.showerror("Fout", "Volgorde moet een getal zijn.", parent=self)
+            return
 
         if not voornaam or not achternaam or not groep:
             messagebox.showerror(
@@ -317,12 +320,13 @@ class PersoonDialog(tk.Toplevel):
             self.persoon.actief = self._actief_var.get()
             self.persoon.telefoon = telefoon
             self.persoon.opmerking = opmerking
+            self.persoon.volgorde = volgorde
             self.db.update(self.persoon)
         else:
             nieuw = Persoon(
                 id=None, voornaam=voornaam, achternaam=achternaam,
                 groep=groep, verjaardag=verj, actief=self._actief_var.get(),
-                telefoon=telefoon, opmerking=opmerking,
+                telefoon=telefoon, opmerking=opmerking, volgorde=volgorde,
             )
             self.db.voeg_toe(nieuw)
 

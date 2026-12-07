@@ -29,12 +29,14 @@ class Speaker:
         volume: float = 0.9,
         taal: str = "nl",
         assets_pad: Optional[Path] = None,
+        liedje_naam: str = "happy_birthday.mp3",
     ):
         self.enabled = enabled
         self.rate = rate
         self.volume = volume
         self.taal = taal
         self.assets_pad = Path(assets_pad) if assets_pad else None
+        self.liedje_naam = liedje_naam
 
         self._lock = threading.Lock()
         self._engine = None
@@ -55,6 +57,10 @@ class Speaker:
         if pyttsx3 is None and not self._say_pad:
             print("[TTS] geen spraak-engine beschikbaar.")
             self.enabled = False
+
+    # ---------- Instellingen ----------
+    def set_liedje_naam(self, naam: str) -> None:
+        self.liedje_naam = naam.strip()
 
     # ---------- Spraak ----------
     def zeg(self, tekst: str) -> None:
@@ -91,15 +97,10 @@ class Speaker:
     def _zoek_liedje(self) -> Optional[Path]:
         if not self.assets_pad or not self.assets_pad.exists():
             return None
-        for naam in (
-            "happy_birthday.mp3",
-            "happy_birthday.wav",
-            "happy_birthday.ogg",
-        ):
-            p = self.assets_pad / naam
-            if p.exists():
-                return p
-        return None
+        if not self.liedje_naam:
+            return None
+        p = self.assets_pad / self.liedje_naam
+        return p if p.exists() else None
 
     def speel_verjaardagslied(self) -> None:
         liedje = self._zoek_liedje()

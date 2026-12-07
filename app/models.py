@@ -9,17 +9,7 @@ STATUS_OPTIES = ("Verlof", "Werken", "Glijden", "Opleiding", "Ziek", "")
 
 
 def vertaal_excel_code(code: str) -> Tuple[str, str]:
-    """Vertaalt een Excel-cel naar (dag_status, dag_opmerking).
-
-    Codes:
-        X, x         -> Verlof
-        Z, z         -> Ziek
-        O, o         -> Opleiding
-        9            -> Glijden + "Start om 9u"
-        14           -> Glijden + "Stopt om 14u"
-        (leeg)       -> Werken, geen opmerking
-        vrij tekst   -> Werken, tekst als opmerking
-    """
+    """Vertaalt een Excel-cel naar (dag_status, dag_opmerking)."""
     if code is None:
         return ("Werken", "")
 
@@ -46,17 +36,14 @@ def vertaal_excel_code(code: str) -> Tuple[str, str]:
 
 
 def _parse_uur(tekst: str) -> Optional[int]:
-    """Haalt een uur (0-23) uit '9', '14u', '9:00', '9.30', '14 uur'."""
     t = tekst.lower().replace("u", "").replace("ur", "").strip()
     if not t:
         return None
-
     if t.isdigit():
         waarde = int(t)
         if 0 <= waarde <= 23:
             return waarde
         return None
-
     for sep in (":", "."):
         if sep in t:
             eerste = t.split(sep)[0].strip()
@@ -65,7 +52,6 @@ def _parse_uur(tekst: str) -> Optional[int]:
                 if 0 <= waarde <= 23:
                     return waarde
             return None
-
     return None
 
 
@@ -83,6 +69,9 @@ class Persoon:
     # --- Excel-data (per dag) ---
     dag_status: str = ""
     dag_opmerking: str = ""
+
+    # --- UI-volgorde ---
+    volgorde: int = 999
 
     # --- runtime-state ---
     aangemeld: bool = field(default=False, compare=False)

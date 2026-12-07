@@ -1,21 +1,23 @@
-"""Tkinter-UI — licht thema, vaste breedte, hoogte past zich automatisch
-aan het aantal namen aan (geen scrollbar)."""
+"""Tkinter-UI — licht thema, vaste breedte, hoogte past zich automatisch aan."""
 
 import math
 import queue
 import random
+import threading
+import time
 import tkinter as tk
-from datetime import datetime
+from datetime import datetime as dt
+import datetime as date_module
 from tkinter import messagebox, ttk
 from typing import Optional
 
 from .config_manager import ConfigManager
 from .database import Database
+from .google_sheet_reader import haal_dagplanning_op
 from .models import Persoon
 from .tts import Speaker
 
 
-# ================= Kleuren =================
 BG          = "#f5f7fa"
 CARD        = "#ffffff"
 FLASH_AAN   = "#d1fae5"
@@ -30,23 +32,26 @@ WARNING     = "#d97706"
 BORDER      = "#e2e8f0"
 
 KLEUR_PER_STATUS = {
-    "Verlof":    "#f97316",
-    "Werken":    "#10b981",
-    "Glijden":   "#3b82f6",
-    "Opleiding": "#8b5cf6",
-    "Ziek":      "#ef4444",
-    "":          "#64748b",
+    "Verlof":          "#f97316",
+    "Werken":          "#10b981",
+    "Glijden":         "#3b82f6",
+    "Opleiding":       "#8b5cf6",
+    "Ziek":            "#ef4444",
+    "Part-time rust":  "#eab308",
+    "Flex":            "#0ea5e9",
+    "Thuiswerk":       "#06b6d4",
+    "China":           "#a855f7",
+    "Thuis":           "#94a3b8",
+    "":                "#64748b",
 }
 
-# ================= Lettertypen =================
 FONT_TITLE  = ("Segoe UI", 18, "bold")
 FONT_HEADER = ("Segoe UI", 10, "bold")
 FONT_NAME   = ("Segoe UI", 12, "bold")
-FONT_BUTTON = ("Segoe UI", 9, "bold")
+FONT_BUTTON = ("Segoe UI", 12, "bold")
 FONT_STATUS = ("Segoe UI", 27, "bold")
-FONT_SMALL  = ("Segoe UI", 9)
+FONT_SMALL  = ("Segoe UI", 12)
 
-# ================= Vaste kolombreedtes =================
 KOL_NAAM      = 220
 KOL_STATUS    = 110
 KOL_DAG       = 120
@@ -54,9 +59,8 @@ KOL_OPMERKING = 200
 RIJ_HOOGTE    = 44
 
 TOTALE_LIJST_BREEDTE = KOL_NAAM + KOL_STATUS + KOL_DAG + KOL_OPMERKING
-VENSTER_BREEDTE = TOTALE_LIJST_BREEDTE + 80
+VENSTER_BREEDTE = TOTALE_LIJST_BREEDTE + 60
 
-# ================= Vuurwerk-kleuren =================
 VUURWERK_KLEUREN = [
     "#ef4444", "#f59e0b", "#10b981", "#3b82f6",
     "#8b5cf6", "#ec4899", "#facc15", "#22d3ee",
@@ -82,6 +86,7 @@ class AanmeldApp:
         self.geselecteerde_groep: Optional[str] = None
         self.personen: list[Persoon] = []
         self.aantal_aanwezig = 0
+        self._herinnering_morgen = ""
 
         self._ui_queue: queue.Queue = queue.Queue()
         self._progress_job = None
@@ -91,7 +96,7 @@ class AanmeldApp:
         self._vuurwerk_canvas: Optional[tk.Canvas] = None
         self._vuurwerk_job = None
         self._vonken: list[dict] = []
-        self._vuurwerk_start = datetime.now()
+        self._vuurwerk_start = dt.now()
         self._vuurwerk_duur = 8000
 
         self._naam_tekst = ""
@@ -102,9 +107,12 @@ class AanmeldApp:
         self._naam_fase = "groeien"
         self._naam_puls_teller = 0
 
+        self._sync_stop = threading.Event()
+
         self._bouw_ui()
         self._start_klok()
         self._poll_queue()
+        self._start_google_sheet_thread()
 
         laatste = self.cfg.laatste_cluster()
         if laatste and laatste in self.groepen:
@@ -124,7 +132,6 @@ class AanmeldApp:
 
         self._bouw_menu()
 
-        # ---- Titel ----
         title_frame = tk.Frame(r, background=BG)
         title_frame.pack(fill=tk.X, padx=24, pady=(16, 4))
 
@@ -143,7 +150,6 @@ class AanmeldApp:
 
         tk.Frame(r, height=1, background=BORDER).pack(fill=tk.X, padx=24)
 
-        # ---- Top (kolomhoofden) — vaste breedtes ----
         self.top_frame = tk.Frame(
             r, background=BG, width=TOTALE_LIJST_BREEDTE
         )
@@ -155,27 +161,19 @@ class AanmeldApp:
         self.top_frame.columnconfigure(2, minsize=KOL_DAG)
         self.top_frame.columnconfigure(3, minsize=KOL_OPMERKING)
 
-        tk.Label(
-            self.top_frame, text="NAAM", font=FONT_HEADER,
-            background=BG, foreground=TEXT_MUTED, anchor="w",
-        ).grid(row=0, column=0, sticky="ew", padx=(0, 8))
+        for i, (label, pad) in enumerate([
+            ("NAAM", (0, 8)),
+            ("STATUS", None),
+            ("DAG", None),
+            ("OPMERKING", (8, 0)),
+        ]):
+            anchor = "w" if i in (0, 3) else "center"
+            padx = pad if pad else 0
+            tk.Label(
+                self.top_frame, text=label, font=FONT_HEADER,
+                background=BG, foreground=TEXT_MUTED, anchor=anchor,
+            ).grid(row=0, column=i, sticky="ew", padx=padx)
 
-        tk.Label(
-            self.top_frame, text="STATUS", font=FONT_HEADER,
-            background=BG, foreground=TEXT_MUTED, anchor="center",
-        ).grid(row=0, column=1, sticky="ew")
-
-        tk.Label(
-            self.top_frame, text="DAG", font=FONT_HEADER,
-            background=BG, foreground=TEXT_MUTED, anchor="center",
-        ).grid(row=0, column=2, sticky="ew")
-
-        tk.Label(
-            self.top_frame, text="OPMERKING", font=FONT_HEADER,
-            background=BG, foreground=TEXT_MUTED, anchor="w",
-        ).grid(row=0, column=3, sticky="ew", padx=(8, 0))
-
-        # ---- Middengebied — direct frame, geen canvas, geen scroll ----
         self.middle_frame = tk.Frame(
             r, background=BG, width=TOTALE_LIJST_BREEDTE
         )
@@ -187,7 +185,6 @@ class AanmeldApp:
         self.middle_frame.columnconfigure(2, minsize=KOL_DAG)
         self.middle_frame.columnconfigure(3, minsize=KOL_OPMERKING)
 
-        # ---- Status ----
         self.label_status = tk.Label(
             r, text="", font=FONT_STATUS,
             background=BG, foreground=TEXT,
@@ -195,7 +192,6 @@ class AanmeldApp:
         )
         self.label_status.pack(fill=tk.X, pady=(16, 4))
 
-        # ---- Progressbar ----
         prog_frame = tk.Frame(r, background=BG)
         prog_frame.pack(fill=tk.X, padx=24, pady=(4, 4))
 
@@ -218,7 +214,6 @@ class AanmeldApp:
         )
         self.prog.pack(fill=tk.X)
 
-        # ---- Bottom ----
         bottom_frame = tk.Frame(r, background=BG)
         bottom_frame.pack(fill=tk.X, padx=24, pady=(0, 12))
 
@@ -259,38 +254,45 @@ class AanmeldApp:
             label="Database bewerken...",
             command=self._open_db_editor,
         )
+        beheer_menu.add_command(
+            label="Feestdagen beheren...",
+            command=self._open_feestdagen,
+        )
+        beheer_menu.add_command(
+            label="Naam-mapping beheren...",
+            command=self._open_naam_mapping,
+        )
+        beheer_menu.add_separator()
+        beheer_menu.add_command(
+            label="Instellingen (Google Sheet)...",
+            command=self._open_settings,
+        )
+        beheer_menu.add_command(
+            label="Sync Google Sheet nu",
+            command=lambda: threading.Thread(
+                target=self._sync_google_sheet, daemon=True
+            ).start(),
+        )
 
         about_menu = tk.Menu(menubar, tearoff=0)
         menubar.add_cascade(label="Help", menu=about_menu)
         about_menu.add_command(label="Over...", command=self._toon_about)
 
     # ============================================================
-    # VENSTERHOOGTE AUTOMATISCH AANPASSEN
+    # VENSTERHOOGTE
     # ============================================================
     def _pas_venster_aan(self, aantal_rijen: int) -> None:
-        """Zet de hoogte exact op wat Tkinter nodig heeft — geen lege
-        ruimte, geen scrollbar, breedte blijft vast."""
         if aantal_rijen == 0:
             self.middle_frame.configure(height=1)
         else:
-            # Laat Tkinter eerst de rijhoogtes berekenen
             self.middle_frame.update_idletasks()
             self.middle_frame.configure(
                 height=self.middle_frame.winfo_reqheight()
             )
 
-        # Laat Tkinter het hele venster herberekenen
         self.root.update_idletasks()
-
-        # Vraag de exacte benodigde hoogte
         benodigde_hoogte = self.root.winfo_reqheight()
-
         self.root.geometry(f"{VENSTER_BREEDTE}x{benodigde_hoogte}")
-
-        print(
-            f"[UI] Venster aangepast: {aantal_rijen} rijen, "
-            f"hoogte={benodigde_hoogte}"
-        )
 
     # ============================================================
     # KLOK + QUEUE
@@ -299,7 +301,7 @@ class AanmeldApp:
         self._tick_klok()
 
     def _tick_klok(self) -> None:
-        self.label_datum["text"] = datetime.now().strftime(
+        self.label_datum["text"] = dt.now().strftime(
             "%d-%m-%Y  ·  %H:%M:%S"
         )
         self.root.after(1000, self._tick_klok)
@@ -309,12 +311,101 @@ class AanmeldApp:
             while True:
                 soort, payload = self._ui_queue.get_nowait()
                 if soort == "refresh":
-                    self._herbouw_lijst()
+                    self._herbouw_lijst_indien_nodig()
                 elif soort == "melding":
                     self.label_terug["text"] = payload
         except queue.Empty:
             pass
         self.root.after(200, self._poll_queue)
+
+    # ============================================================
+    # GOOGLE SHEET SYNC
+    # ============================================================
+    def _start_google_sheet_thread(self) -> None:
+        def loop():
+            time.sleep(2)
+            while not self._sync_stop.is_set():
+                try:
+                    self._sync_google_sheet()
+                except Exception as e:
+                    print(f"[Sync] Onverwachte fout: {e}")
+                interval_sec = self.cfg.get_sync_interval_min() * 60
+                time.sleep(interval_sec)
+
+        threading.Thread(target=loop, daemon=True).start()
+
+    def _sync_google_sheet(self) -> None:
+        url = self.cfg.get_sheet_url()
+        if not url or not self.geselecteerde_groep:
+            return
+
+        gid = self.cfg.get_gid_voor_cluster(self.geselecteerde_groep)
+        if not gid:
+            return
+
+        print(f"[Sync] Ophalen voor cluster {self.geselecteerde_groep} (GID: {gid})...")
+
+        naam_mapping = self.cfg.get_naam_mapping()
+        planning = haal_dagplanning_op(url, gid, naam_mapping)
+
+        self.db.reset_alle_dag_statussen()
+
+        vandaag = date_module.date.today() + date_module.timedelta(days=0)
+        datum_vandaag = vandaag.isoformat()
+        datum_morgen = (vandaag + date_module.timedelta(days=1)).isoformat()
+
+        feestdag_vandaag = self.db.is_feestdag(datum_vandaag)
+        feestdag_morgen = self.db.is_feestdag(datum_morgen)
+
+        is_weekend = vandaag.weekday() >= 5
+
+        basis_status = ""
+        basis_opmerking = ""
+
+        if feestdag_vandaag:
+            basis_status = "Thuis"
+            basis_opmerking = feestdag_vandaag
+        elif is_weekend:
+            basis_status = "Thuis"
+            basis_opmerking = "Weekend"
+
+        updates = 0
+        if basis_status:
+            for p in self.personen:
+                self.db.update_dag_status_per_naam(
+                    p.volledige_naam, basis_status, basis_opmerking, self.geselecteerde_groep
+                )
+            updates = len(self.personen)
+        elif planning:
+            for naam, (status, opmerking) in planning.items():
+                if self.db.update_dag_status_per_naam(naam, status, opmerking, self.geselecteerde_groep):
+                    updates += 1
+
+        self._herinnering_morgen = ""
+        if feestdag_morgen:
+            self._herinnering_morgen = f"Morgen: {feestdag_morgen}"
+
+        print(f"[Sync] {updates} techniekers bijgewerkt. "
+              f"(Status: {basis_status or 'Normaal'})")
+
+        self._ui_queue.put(("refresh", None))
+
+    def _open_settings(self) -> None:
+        from .settings_dialog import SettingsDialog
+        SettingsDialog(self.root, self.cfg, self.groepen)
+        self.speaker.set_liedje_naam(self.cfg.get_verjaardagslied())
+        threading.Thread(
+            target=self._sync_google_sheet, daemon=True
+        ).start()
+
+    def _open_feestdagen(self) -> None:
+        from .feestdagen_dialog import FeestdagenDialog
+        FeestdagenDialog(self.root, self.db)
+        self._sync_google_sheet()
+
+    def _open_naam_mapping(self) -> None:
+        from .naam_mapping_dialog import NaamMappingDialog
+        NaamMappingDialog(self.root, self.cfg)
 
     # ============================================================
     # GROEP KIEZEN
@@ -338,14 +429,16 @@ class AanmeldApp:
         self.the_label["text"] = f"Aanwezigheid · {nieuwe}"
 
         self.personen = self.db.per_groep(nieuwe)
-        print(f"[UI] Groep '{nieuwe}': {len(self.personen)} personen")
-
         for p in self.personen:
             p.aangemeld = self.db.is_al_aangemeld_vandaag(p.id)
 
         self.aantal_aanwezig = sum(1 for p in self.personen if p.aangemeld)
         self._herbouw_lijst()
         self._update_status_balk()
+
+        threading.Thread(
+            target=self._sync_google_sheet, daemon=True
+        ).start()
 
     # ============================================================
     # LIJST
@@ -366,12 +459,9 @@ class AanmeldApp:
 
         self._pas_venster_aan(len(self.personen))
 
-        print(f"[UI] Lijst herbouwd: {len(self.personen)} rijen")
-
     def _maak_rij(self, index: int, p: Persoon) -> None:
         jarig = p.is_jarig_vandaag()
 
-        # --- Naam ---
         naam_tekst = p.volledige_naam
         if jarig:
             naam_tekst = f"🎂  {naam_tekst}"
@@ -385,7 +475,6 @@ class AanmeldApp:
             padx=(0, 8), pady=4,
         )
 
-        # --- Status-knop ---
         if jarig:
             bg, fg, tekst = BIRTHDAY, "#ffffff", "🎉 Jarig"
         elif p.aangemeld:
@@ -411,7 +500,6 @@ class AanmeldApp:
             lambda e, b=btn, c=bg: b.configure(background=c),
         )
 
-        # --- Dag ---
         dag_tekst = p.dag_status or "—"
         dag_kleur = KLEUR_PER_STATUS.get(p.dag_status, TEXT_MUTED)
 
@@ -421,9 +509,15 @@ class AanmeldApp:
         )
         lbl_dag.grid(row=index, column=2, sticky="ew", pady=4)
 
-        # --- Opmerking ---
+        opmerking_tekst = p.dag_opmerking or ""
+        if getattr(self, "_herinnering_morgen", "") and self.geselecteerde_groep == p.groep:
+            if opmerking_tekst:
+                opmerking_tekst = f"{opmerking_tekst} - {self._herinnering_morgen}"
+            else:
+                opmerking_tekst = self._herinnering_morgen
+
         lbl_opm = tk.Label(
-            self.middle_frame, text=p.dag_opmerking or "",
+            self.middle_frame, text=opmerking_tekst,
             font=FONT_SMALL, background=BG, foreground=TEXT_MUTED,
             anchor="w",
         )
@@ -449,7 +543,7 @@ class AanmeldApp:
     def _toggle(self, p: Persoon) -> None:
         if not p.aangemeld:
             p.aangemeld = True
-            p.aanmeld_tijd = datetime.now()
+            p.aanmeld_tijd = dt.now()
             self.db.log_aanwezigheid(p.id, "AAN")
             self.aantal_aanwezig += 1
 
@@ -474,7 +568,7 @@ class AanmeldApp:
         self._start_progress_animatie()
 
     # ============================================================
-    # VERJAARDAG
+    # VERJAARDAG + VUURWERK
     # ============================================================
     def _verjaardag_vieren(self, p: Persoon) -> None:
         self.speaker.feliciteer([p])
@@ -484,9 +578,6 @@ class AanmeldApp:
             lambda: self._start_vuurwerk_fullscreen(p.voornaam, 8000),
         )
 
-    # ============================================================
-    # VUURWERK
-    # ============================================================
     def _start_vuurwerk_fullscreen(
         self, naam: str = "", duur_ms: int = 8000
     ) -> None:
@@ -550,7 +641,7 @@ class AanmeldApp:
         )
 
         self._vonken = []
-        self._vuurwerk_start = datetime.now()
+        self._vuurwerk_start = dt.now()
         self._vuurwerk_duur = duur_ms
 
         self._vuurwerk_job = self._vuurwerk_win.after(
@@ -562,7 +653,7 @@ class AanmeldApp:
             return
 
         verstreken = (
-            datetime.now() - self._vuurwerk_start
+            dt.now() - self._vuurwerk_start
         ).total_seconds() * 1000
         if verstreken > self._vuurwerk_duur:
             self._stop_vuurwerk()
@@ -766,8 +857,12 @@ class AanmeldApp:
     def _melding(self, tekst: str) -> None:
         self.label_terug["text"] = tekst
 
+    # ============================================================
+    # DATABASE-BEHEER
+    # ============================================================
     def _open_db_editor(self) -> None:
         from .db_editor import DatabaseEditor
+
         editor = DatabaseEditor(self.root, self.db, self.groepen)
         self.root.wait_window(editor)
         self._herbouw_lijst_indien_nodig()
@@ -784,10 +879,14 @@ class AanmeldApp:
         self._herbouw_lijst()
         self._update_status_balk()
 
+    # ============================================================
+    # MENU-ACTIES
+    # ============================================================
     def _exit(self) -> None:
         if messagebox.askquestion(
             "Afsluiten", "Bent u zeker?", icon="warning"
         ) == "yes":
+            self._sync_stop.set()
             self.root.destroy()
 
     def _toon_about(self) -> None:

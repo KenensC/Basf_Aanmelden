@@ -25,6 +25,7 @@ def main() -> None:
         volume=cfg.get_float("TTS", "volume", fallback=0.9),
         taal=cfg.get("TTS", "taal", fallback="nl"),
         assets_pad=cfg.assets_pad(),
+        liedje_naam=cfg.get_verjaardagslied(),
     )
 
     groepen = [
