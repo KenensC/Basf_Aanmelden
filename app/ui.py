@@ -17,7 +17,6 @@ from .google_sheet_reader import haal_dagplanning_op
 from .models import Persoon
 from .tts import Speaker
 
-
 BG          = "#f5f7fa"
 CARD        = "#ffffff"
 FLASH_AAN   = "#d1fae5"
@@ -66,7 +65,6 @@ VUURWERK_KLEUREN = [
     "#8b5cf6", "#ec4899", "#facc15", "#22d3ee",
     "#f472b6", "#a78bfa",
 ]
-
 
 class AanmeldApp:
     def __init__(
@@ -121,9 +119,6 @@ class AanmeldApp:
         else:
             self._pas_venster_aan(0)
 
-    # ============================================================
-    # UI-BOUW
-    # ============================================================
     def _bouw_ui(self) -> None:
         r = self.root
         r.title("Online Analyse Basf")
@@ -273,14 +268,18 @@ class AanmeldApp:
                 target=self._sync_google_sheet, daemon=True
             ).start(),
         )
+        
+        beheer_menu.add_separator()
+        
+        beheer_menu.add_command(
+            label="Maandoverzicht...",
+            command=self._open_overzicht
+        )
 
         about_menu = tk.Menu(menubar, tearoff=0)
         menubar.add_cascade(label="Help", menu=about_menu)
         about_menu.add_command(label="Over...", command=self._toon_about)
 
-    # ============================================================
-    # VENSTERHOOGTE
-    # ============================================================
     def _pas_venster_aan(self, aantal_rijen: int) -> None:
         if aantal_rijen == 0:
             self.middle_frame.configure(height=1)
@@ -294,9 +293,6 @@ class AanmeldApp:
         benodigde_hoogte = self.root.winfo_reqheight()
         self.root.geometry(f"{VENSTER_BREEDTE}x{benodigde_hoogte}")
 
-    # ============================================================
-    # KLOK + QUEUE
-    # ============================================================
     def _start_klok(self) -> None:
         self._tick_klok()
 
@@ -318,9 +314,6 @@ class AanmeldApp:
             pass
         self.root.after(200, self._poll_queue)
 
-    # ============================================================
-    # GOOGLE SHEET SYNC
-    # ============================================================
     def _start_google_sheet_thread(self) -> None:
         def loop():
             time.sleep(2)
@@ -407,9 +400,13 @@ class AanmeldApp:
         from .naam_mapping_dialog import NaamMappingDialog
         NaamMappingDialog(self.root, self.cfg)
 
-    # ============================================================
-    # GROEP KIEZEN
-    # ============================================================
+    def _open_overzicht(self) -> None:
+        if not self.geselecteerde_groep:
+            messagebox.showinfo("Overzicht", "Selecteer eerst een cluster.")
+            return
+        from .overzicht_dialog import OverzichtDialog
+        OverzichtDialog(self.root, self.db, self.cfg, self.geselecteerde_groep)
+
     def _kies_groep(self) -> None:
         nieuwe = self.groep_var.get() or None
 
@@ -440,9 +437,6 @@ class AanmeldApp:
             target=self._sync_google_sheet, daemon=True
         ).start()
 
-    # ============================================================
-    # LIJST
-    # ============================================================
     def _leegmidden(self) -> None:
         for w in self.middle_frame.winfo_children():
             w.destroy()
@@ -475,9 +469,6 @@ class AanmeldApp:
             padx=(0, 8), pady=4,
         )
 
-        # --- Logica voor de knop ---
-        # Als de persoon is aangemeld, heeft de normale groene status voorrang.
-        # Alleen als de persoon NIET is aangemeld en JARIG is, tonen we de verjaardagsstatus.
         if p.aangemeld:
             bg, fg, tekst = SUCCESS, "#ffffff", "Aangemeld"
         elif jarig:
@@ -540,9 +531,6 @@ class AanmeldApp:
         b = min(255, int(hex_kleur[4:6], 16) + 25)
         return f"#{r:02x}{g:02x}{b:02x}"
 
-    # ============================================================
-    # AAN/AFMELDEN
-    # ============================================================
     def _toggle(self, p: Persoon) -> None:
         if not p.aangemeld:
             p.aangemeld = True
@@ -570,9 +558,6 @@ class AanmeldApp:
         self._update_status_balk()
         self._start_progress_animatie()
 
-    # ============================================================
-    # VERJAARDAG + VUURWERK
-    # ============================================================
     def _verjaardag_vieren(self, p: Persoon) -> None:
         self.speaker.feliciteer([p])
         self.root.after(1500, self.speaker.speel_verjaardagslied)
@@ -793,9 +778,6 @@ class AanmeldApp:
         self._naam_item_hoofd = None
         self._naam_item_schaduw = None
 
-    # ============================================================
-    # FLITS + STATUS + PROGRESS
-    # ============================================================
     def _flits(self, persoon_id: int, kleur: str) -> None:
         w = self._rij_widgets.get(persoon_id)
         if not w:
@@ -860,9 +842,6 @@ class AanmeldApp:
     def _melding(self, tekst: str) -> None:
         self.label_terug["text"] = tekst
 
-    # ============================================================
-    # DATABASE-BEHEER
-    # ============================================================
     def _open_db_editor(self) -> None:
         from .db_editor import DatabaseEditor
 
@@ -882,9 +861,6 @@ class AanmeldApp:
         self._herbouw_lijst()
         self._update_status_balk()
 
-    # ============================================================
-    # MENU-ACTIES
-    # ============================================================
     def _exit(self) -> None:
         if messagebox.askquestion(
             "Afsluiten", "Bent u zeker?", icon="warning"
@@ -899,7 +875,6 @@ class AanmeldApp:
             "Aanwezigheidsregistratie techniekers\n\n"
             "Versie 1.0.0 — gemaakt door Christoph Kenens",
         )
-
 
 def start(
     db: Database,

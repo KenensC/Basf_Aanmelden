@@ -7,28 +7,26 @@ import re
 import ssl
 import urllib.request
 from typing import Dict, Tuple
-
+import calendar
 
 _SSL_CONTEXT = ssl.create_default_context()
 _SSL_CONTEXT.check_hostname = False
 _SSL_CONTEXT.verify_mode = ssl.CERT_NONE
 
-
 TEST_DAGEN_VOORUIT = 0
 
+MAANDEN = [
+    "januari", "februari", "maart", "april", "mei", "juni", 
+    "juli", "augustus", "september", "oktober", "november", "december"
+]
 
 def vertaal_code(code: str) -> Tuple[str, str]:
-    """Vertaalt de celwaarde naar (Status, Opmerking).
-    Ondersteunt meerdere regels in één cel (gescheiden door een enter).
-    """
     if not code:
         return "Werken", ""
 
     delen = str(code).strip().split("\n")
     hoofd_code = delen[0].strip()
-    handmatige_opmerking = " ".join(
-        [d.strip() for d in delen[1:]]
-    ).strip()
+    handmatige_opmerking = " ".join([d.strip() for d in delen[1:]]).strip()
 
     code_upper = hoofd_code.upper()
     status = "Werken"
@@ -51,9 +49,8 @@ def vertaal_code(code: str) -> Tuple[str, str]:
     else:
         uur_match = re.search(r"(\d{1,2})", hoofd_code)
         if uur_match:
-            uur = int(uur_match.group(1))
             status = "Glijden"
-            if uur < 12:
+            if int(uur_match.group(1)) < 12:
                 automatische_opmerking = f"Start om {hoofd_code}"
             else:
                 automatische_opmerking = f"Stopt om {hoofd_code}"
@@ -73,7 +70,6 @@ def vertaal_code(code: str) -> Tuple[str, str]:
 
 def _url_naar_export(url: str, gid: str) -> str:
     if not gid.isdigit():
-        print(f"[Sheet] Ongeldige GID: '{gid}' (moet een getal zijn)")
         return ""
     match = re.search(r"/d/([a-zA-Z0-9\-_]+)", url)
     if not match:
@@ -120,24 +116,10 @@ def _is_vandaag(cel_tekst: str, vandaag: datetime.date) -> bool:
     return False
 
 
-def haal_dagplanning_op(
-    url: str, gid: str, naam_mapping: dict[str, str] | None = None
-) -> Dict[str, Tuple[str, str]]:
-    """Haalt de planning van vandaag op voor een specifiek tabblad (GID).
-
-    naam_mapping: dict met afkortingen → volledige namen.
-    """
-    if not url or not gid:
-        print("[Sheet] Geen URL of GID ingesteld.")
-        return {}
-
-    naam_mapping = naam_mapping or {}
-
+def _haal_csv_data(url: str, gid: str):
     export_url = _url_naar_export(url, gid)
     if not export_url:
-        return {}
-
-    print(f"[Sheet] Ophalen van GID {gid}...")
+        return None
 
     req = urllib.request.Request(
         export_url, headers={"User-Agent": "Mozilla/5.0"}
@@ -147,23 +129,26 @@ def haal_dagplanning_op(
             req, timeout=10, context=_SSL_CONTEXT
         ) as response:
             csv_data = response.read().decode("utf-8")
+            return list(csv.reader(io.StringIO(csv_data)))
     except Exception as e:
         print(f"[Sheet] Fout bij ophalen: {e}")
-        return {}
+        return None
 
-    lezer = csv.reader(io.StringIO(csv_data))
-    rijen = list(lezer)
+
+# ============================================================
+# DAGELIJKSE SYNCHRONISATIE
+# ============================================================
+def haal_dagplanning_op(
+    url: str, gid: str, naam_mapping: dict[str, str] | None = None
+) -> Dict[str, Tuple[str, str]]:
+    if not url or not gid:
+        return {}
+    naam_mapping = naam_mapping or {}
+    rijen = _haal_csv_data(url, gid)
     if not rijen:
         return {}
 
-    vandaag = datetime.date.today() + datetime.timedelta(
-        days=TEST_DAGEN_VOORUIT
-    )
-    print(
-        f"[Sheet] Zoeken naar datum {vandaag.day}-{vandaag.month} "
-        f"(TEST_DAGEN_VOORUIT={TEST_DAGEN_VOORUIT})"
-    )
-
+    vandaag = datetime.date.today() + datetime.timedelta(days=TEST_DAGEN_VOORUIT)
     vandaag_col_index = -1
 
     for r_idx in range(len(rijen)):
@@ -177,31 +162,10 @@ def haal_dagplanning_op(
             break
 
     if vandaag_col_index == -1:
-        print(f"[Sheet] Kolom voor {vandaag.day}-{vandaag.month} niet gevonden.")
         return {}
 
-    # Weekend-check
-    for r_idx in range(len(rijen)):
-        if vandaag_col_index < len(rijen[r_idx]):
-            if _is_vandaag(rijen[r_idx][vandaag_col_index], vandaag):
-                if (
-                    r_idx + 1 < len(rijen)
-                    and vandaag_col_index < len(rijen[r_idx + 1])
-                ):
-                    weekdag = (
-                        rijen[r_idx + 1][vandaag_col_index]
-                        .strip()
-                        .lower()
-                    )
-                    if weekdag in ["za", "zo", "zat", "zon"]:
-                        print(f"[Sheet] Datum is weekend. Geen data inlezen.")
-                        return {}
-                break
-
-    print(f"[Sheet] Kolom index {vandaag_col_index}...")
-
     resultaat: Dict[str, Tuple[str, str]] = {}
-    for r_idx in range(5, len(rijen)):
+    for r_idx in range(len(rijen)):
         rij = rijen[r_idx]
         if not rij:
             continue
@@ -213,22 +177,84 @@ def haal_dagplanning_op(
                 naam = val
                 break
 
-        if not naam or naam.lower() in [
-            "bezetting", "schoolvakantie", "totaal",
-        ]:
+        if not naam or naam.lower() in ["bezetting", "schoolvakantie", "totaal", "verloflijst"] or naam.lower() in MAANDEN or naam.isdigit():
             continue
 
-                # Maak de mapping hoofdletterongevoelig
-        db_naam = naam
-        for afkorting, volledige_naam in naam_mapping.items():
-            if afkorting.lower() == naam.lower():
-                db_naam = volledige_naam
-                print(f"  [Map] '{naam}' -> '{db_naam}'")
-                break
-
+        db_naam = naam_mapping.get(naam, naam)
         if vandaag_col_index < len(rij):
             tekst = rij[vandaag_col_index].strip()
             status, opmerking = vertaal_code(tekst)
             resultaat[db_naam] = (status, opmerking)
 
     return resultaat
+
+
+# ============================================================
+# MAANDOVERZICHT
+# ============================================================
+def haal_maand_data_op_voor_overzicht(
+    url: str, gid: str, naam_mapping: dict[str, str] | None = None
+) -> Tuple[str, Dict[datetime.date, Dict[str, Tuple[str, str]]]]:
+    if not url or not gid:
+        return "", {}
+    naam_mapping = naam_mapping or {}
+    rijen = _haal_csv_data(url, gid)
+    if not rijen:
+        return "", {}
+
+    vandaag = datetime.date.today() + datetime.timedelta(days=TEST_DAGEN_VOORUIT)
+    
+    vandaag_col_index = -1
+    for r_idx in range(len(rijen)):
+        for c_idx, cel in enumerate(rijen[r_idx]):
+            if not cel or not cel.strip():
+                continue
+            if _is_vandaag(cel, vandaag):
+                vandaag_col_index = c_idx
+                break
+        if vandaag_col_index != -1:
+            break
+
+    if vandaag_col_index == -1:
+        return "", {}
+
+    start_col_index = vandaag_col_index - (vandaag.day - 1)
+    _, aantal_dagen = calendar.monthrange(vandaag.year, vandaag.month)
+    datums = [datetime.date(vandaag.year, vandaag.month, dag) for dag in range(1, aantal_dagen + 1)]
+    
+    maand_namen_nl = ["", "Januari", "Februari", "Maart", "April", "Mei", "Juni", "Juli", "Augustus", "September", "Oktober", "November", "December"]
+    maand_titel = f"{maand_namen_nl[vandaag.month]} {vandaag.year}"
+
+    resultaat = {}
+
+    for i, d in enumerate(datums):
+        if d.weekday() >= 5:
+            resultaat[d] = {}
+            continue
+
+        col_idx = start_col_index + i
+        dag_data = {}
+        
+        for r_idx in range(len(rijen)):
+            rij = rijen[r_idx]
+            if not rij or col_idx >= len(rij):
+                continue
+                
+            naam = ""
+            for c_idx in range(min(2, len(rij))):
+                val = rij[c_idx].strip()
+                if val:
+                    naam = val
+                    break
+                    
+            if not naam or naam.lower() in ["bezetting", "schoolvakantie", "totaal", "verloflijst"] or naam.lower() in MAANDEN or naam.isdigit():
+                continue
+                
+            db_naam = naam_mapping.get(naam, naam)
+            tekst = rij[col_idx].strip()
+            status, opmerking = vertaal_code(tekst)
+            dag_data[db_naam] = (status, opmerking)
+            
+        resultaat[d] = dag_data
+
+    return maand_titel, resultaat
