@@ -20,6 +20,7 @@ MAANDEN = [
     "juli", "augustus", "september", "oktober", "november", "december"
 ]
 
+
 def vertaal_code(code: str) -> Tuple[str, str]:
     if not code:
         return "Werken", ""
@@ -179,8 +180,7 @@ def haal_dagplanning_op(
         if not naam or naam.lower() in ["bezetting", "schoolvakantie", "totaal", "verloflijst"] or naam.lower() in MAANDEN or naam.isdigit():
             continue
 
-        # Hoofdletterongevoelige lookup
-        db_naam = naam_mapping.get(naam.lower(), naam)
+        db_naam = naam_mapping.get(naam, naam)
         if vandaag_col_index < len(rij):
             tekst = rij[vandaag_col_index].strip()
             status, opmerking = vertaal_code(tekst)
@@ -247,12 +247,43 @@ def haal_maand_data_op_voor_overzicht(
             if not naam or naam.lower() in ["bezetting", "schoolvakantie", "totaal", "verloflijst"] or naam.lower() in MAANDEN or naam.isdigit():
                 continue
                 
-            # Hoofdletterongevoelige lookup
-            db_naam = naam_mapping.get(naam.lower(), naam)
+            db_naam = naam_mapping.get(naam, naam)
             tekst = rij[col_idx].strip()
             status, opmerking = vertaal_code(tekst)
             dag_data[db_naam] = (status, opmerking)
             
         resultaat[d] = dag_data
+
+    # --- CONVERSIE: Vervang enkel namen die exact in de mapping staan ---
+    print("\n=== START CONVERSIE TEST ===")
+    print("Inhoud van naam_mapping:")
+    for k, v in naam_mapping.items():
+        print(f"  '{k}' -> '{v}'")
+
+    lower_mapping = {k.strip().lower(): v.strip() for k, v in naam_mapping.items()}
+
+    eerste_datum = sorted(resultaat.keys())[0]
+    print("\nEerste datum:", eerste_datum)
+    print("Namen VOOR conversie:", list(resultaat[eerste_datum].keys()))
+
+    for datum, dag_data in resultaat.items():
+        nieuwe_dag_data = {}
+        for naam, waarde in dag_data.items():
+            if naam.strip().lower() in lower_mapping:
+                nieuwe_naam = lower_mapping[naam.strip().lower()]
+                print(f"CONVERSIE: '{naam}' -> '{nieuwe_naam}' op {datum}")
+            else:
+                nieuwe_naam = naam
+            
+            if nieuwe_naam in nieuwe_dag_data:
+                bestaande_status, _ = nieuwe_dag_data[nieuwe_naam]
+                if waarde[0] != "Werken":
+                    nieuwe_dag_data[nieuwe_naam] = waarde
+            else:
+                nieuwe_dag_data[nieuwe_naam] = waarde
+        resultaat[datum] = nieuwe_dag_data
+
+    print("\nNamen NA conversie:", list(resultaat[eerste_datum].keys()))
+    print("=== EINDE CONVERSIE TEST ===\n")
 
     return maand_titel, resultaat

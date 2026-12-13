@@ -41,6 +41,7 @@ KLEUR_PER_STATUS = {
     "Thuiswerk":       "#06b6d4",
     "China":           "#a855f7",
     "Thuis":           "#94a3b8",
+    "Vakbond":         "#fbcfe8",
     "":                "#64748b",
 }
 
@@ -50,6 +51,7 @@ FONT_NAME   = ("Segoe UI", 12, "bold")
 FONT_BUTTON = ("Segoe UI", 9, "bold")
 FONT_STATUS = ("Segoe UI", 27, "bold")
 FONT_SMALL  = ("Segoe UI", 9)
+FONT_OVERZICHT_BTN = ("Segoe UI", 11, "bold")
 
 KOL_NAAM      = 220
 KOL_STATUS    = 110
@@ -209,6 +211,7 @@ class AanmeldApp:
         )
         self.prog.pack(fill=tk.X)
 
+        # ---- Bottom (terugmelding + overzicht-knop) ----
         bottom_frame = tk.Frame(r, background=BG)
         bottom_frame.pack(fill=tk.X, padx=24, pady=(0, 12))
 
@@ -217,6 +220,33 @@ class AanmeldApp:
             background=BG, foreground=TEXT_MUTED, anchor="w",
         )
         self.label_terug.pack(side=tk.LEFT, fill=tk.X, expand=True)
+
+        # Knop over de volledige breedte, onder de terugmelding
+        self.btn_overzicht = tk.Button(
+            r,
+            text="📅  Maandoverzicht openen",
+            font=FONT_OVERZICHT_BTN,
+            background=ACCENT,
+            foreground="white",
+            activebackground="#1e40af",
+            activeforeground="white",
+            bd=0,
+            relief=tk.FLAT,
+            cursor="hand2",
+            pady=12,
+            command=self._open_overzicht,
+        )
+        self.btn_overzicht.pack(fill=tk.X, padx=24, pady=(0, 16))
+
+        # Hover-effect
+        self.btn_overzicht.bind(
+            "<Enter>",
+            lambda e: self.btn_overzicht.configure(background="#1e40af"),
+        )
+        self.btn_overzicht.bind(
+            "<Leave>",
+            lambda e: self.btn_overzicht.configure(background=ACCENT),
+        )
 
     def _bouw_menu(self) -> None:
         menubar = tk.Menu(self.root)

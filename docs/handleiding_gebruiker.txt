@@ -3,7 +3,7 @@
                         HANDLEIDING VOOR GEBRUIKERS
 ================================================================================
 
-Versie:        1.2.0
+Versie:        1.0.0
 Datum:         December 2026
 Ontwikkelaar:  Christoph Kenens
 
@@ -11,16 +11,21 @@ Ontwikkelaar:  Christoph Kenens
 1. WAT DOET DEZE APP?
 --------------------------------------------------------------------------------
 
-Deze app registreert de aanwezigheid van techniekers op de werkvloer.
-Je kan per technieker zien:
-  - Of hij/zij vandaag aanwezig, afwezig, op verlof, op opleiding, ziek, ...
-    is.
-  - Wat zijn/haar dagplanning is (uit de Google Spreadsheet).
-  - Eventuele opmerkingen (bv. "Stopt om 14u" of "Morgen: Kerstmis").
+Deze applicatie registreert de aanwezigheid van techniekers op de werkvloer.
+Je ziet per technieker:
+  - De naam
+  - De huidige status (Aangemeld / Afgemeld / Jarig)
+  - De dagplanning (Verlof, Werken, Glijden, Opleiding, Ziek, ...)
+  - Eventuele opmerkingen (zoals "Stopt om 14u" of "Morgen: Kerstmis")
 
 Bij aanmelden spreekt de app een persoonlijke begroeting uit. Bij afmelden
 wenst de app de technieker een veilige thuisreis. Op verjaardagen wordt de
-technieker extra in de bloemetjes gezet met een liedje en een vuurwerk-animatie.
+technieker extra in de bloemetjes gezet met een liedje en een vuurwerk-
+animatie.
+
+De dagplanning wordt automatisch ingelezen uit een Google Spreadsheet. Je
+hoeft zelf niets handmatig in te voeren, tenzij je een technieker toevoegt
+of een feestdag instelt.
 
 --------------------------------------------------------------------------------
 2. OPSTARTEN
@@ -30,6 +35,7 @@ technieker extra in de bloemetjes gezet met een liedje en een vuurwerk-animatie.
 2. De app onthoudt de laatste cluster die je gebruikte.
 3. Wil je een andere cluster? Ga naar het menu:
    Bestand → Cluster → [naam van de cluster]
+   Of selecteer "(geen)" om de cluster te deselecteren.
 
 --------------------------------------------------------------------------------
 3. HET SCHERM
@@ -43,13 +49,14 @@ Daaronder de lijst met techniekers, met per technieker:
   - NAAM
   - STATUS-knop (Aangemeld / Afgemeld / Jarig)
   - DAG (Verlof, Werken, Glijden, Opleiding, Ziek, Thuis, Part-time rust,
-    Flex, Thuiswerk, China)
+    Flex, Thuiswerk, China, Vakbond)
   - OPMERKING (vrije tekst of automatische uitleg)
 
 Onderaan ziet u:
   - Het aantal aanwezige techniekers (groot, gecentreerd)
   - Een progressiebalk (verschijnt kort na een actie)
-  - Een statusbalk met de laatste melding
+  - Een terugmelding (laatste gebeurtenis)
+  - Een grote knop "Maandoverzicht openen"
 
 --------------------------------------------------------------------------------
 4. AAN- EN AFMELDEN
@@ -83,6 +90,7 @@ De kolommen DAG en OPMERKING worden automatisch gevuld op basis van:
 Betekenis van de codes in de spreadsheet:
 
   X of G  → Verlof
+  V       → Vakbond
   O       → Opleiding
   Z       → Ziek
   P       → Part-time rust
@@ -92,10 +100,8 @@ Betekenis van de codes in de spreadsheet:
   9u, 14u → Glijden ("Start om 9u" of "Stopt om 14u")
   (leeg)  → Werken
 
-Tip: je kan in de spreadsheet op de tweede regel van een cel een
-opmerking typen. De app voegt die automatisch toe aan de opmerkingenkolom.
-(Voorbeeld: cel met "14u" en daaronder "Tandarts" → toont "Glijden" en
-"Stopt om 14u - Tandarts").
+Tip: je kan in de spreadsheet op de tweede regel van een cel een opmerking
+typen. De app voegt die automatisch toe aan de opmerkingenkolom.
 
 --------------------------------------------------------------------------------
 6. FEESTDAGEN BEHEREN
@@ -119,12 +125,16 @@ Effect:
 
 Menu → Beheer → Naam-mapping beheren...
 
-Soms staat een technieker in de Google Sheet met een afkorting (bv. "Luc DS").
+Sommige techniekers staan in de Google Sheet met een afkorting (bv. "Wim VDB").
 Hier kan je de afkorting koppelen aan de volledige naam zoals die in de
-database staat (bv. "Luc De Somviele").
+database staat (bv. "Wim Van den Bergh").
 
   - Voeg een nieuwe mapping toe via de invulvelden.
   - Verwijder een bestaande mapping (met bevestiging).
+
+De conversie gebeurt automatisch in de reader: als de naam exact overeenkomt
+met een sleutel in de mapping, wordt hij vervangen door de volledige naam.
+Als er geen match is, blijft de naam ongewijzigd.
 
 --------------------------------------------------------------------------------
 8. DATABASE BEHEREN
@@ -135,15 +145,17 @@ Menu → Beheer → Database bewerken...
 Hier kan je:
   - Nieuwe techniekers toevoegen.
   - Bestaande techniekers bewerken (voornaam, achternaam, groep,
-    verjaardag, telefoon, opmerking).
-  - De VOLGORDE aanpassen (1 = bovenaan de lijst).
+    verjaardag, telefoon, opmerking, volgorde).
   - Techniekers verwijderen.
 
-Verjaardag wordt ingegeven als JJJJ-MM-DD (bv. 1985-05-17). Op de
+De verjaardag wordt ingegeven als JJJJ-MM-DD (bv. 1985-05-17). Op de
 verjaardag zelf krijgt de technieker:
   - Een felicitatie via spraak.
   - Een verjaardagsliedje (bestandsnaam instelbaar in de instellingen).
   - Een fullscreen vuurwerk-animatie met zijn/haar naam in het groot.
+
+De VOLGORDE bepaalt de sortering in de UI. Een lager nummer komt hoger in
+de lijst. Standaard is dat 999 (onderaan).
 
 --------------------------------------------------------------------------------
 9. GOOGLE SHEET INSTELLEN (eenmalig of jaarlijks)
@@ -155,17 +167,37 @@ Vul in:
   - Spreadsheet URL: de link naar de Google Sheet (zonder #gid=...)
   - GID voor elke cluster: het cijfer achter "#gid=" in de URL wanneer je
     op het juiste tabblad klikt.
-  - Synchronisatie-interval (in minuten): standaard 1 minuut. Verhoog
-    dit als je een trager netwerk hebt of om Google-quota te sparen.
+  - Synchronisatie-interval (in minuten): standaard 1 minuut. Verhoog dit
+    als je een trager netwerk hebt of om Google-quota te sparen.
   - Bestandsnaam verjaardagsliedje: bijvoorbeeld happy_birthday.mp3.
 
 Belangrijk:
   - De Google Sheet moet op "Iedereen met de link kan bekijken" staan.
   - De URL en GID's worden onthouden in config.ini. Je hoeft dit dus maar
     één keer per jaar aan te passen.
+  - De sync-interval wordt in minuten opgegeven. Bijvoorbeeld 5 = elke
+    5 minuten.
 
 --------------------------------------------------------------------------------
-10. HANDMATIG SYNCHRONISEREN
+10. MAANDOVERZICHT
+--------------------------------------------------------------------------------
+
+Klik op de grote knop "Maandoverzicht openen" onderaan het scherm, of ga
+naar het menu: Beheer → Maandoverzicht...
+
+Het maandoverzicht toont:
+  - De volledige maand (alle dagen).
+  - Per technieker de dag-status (V = Verlof, Z = Ziek, O = Opleiding,
+    G = Glijden, T = Thuiswerk, VB = Vakbond, enz.).
+  - De weekenden zijn grijs gearceerd.
+  - Feestdagen zijn goudgeel gearceerd.
+  - Glij-uren worden getoond als "14u" of "14u45" (niet als "G").
+
+Het overzicht past zich aan het aantal techniekers aan. Er is geen lege
+ruimte onderaan.
+
+--------------------------------------------------------------------------------
+11. HANDMATIG SYNCHRONISEREN
 --------------------------------------------------------------------------------
 
 Menu → Beheer → Sync Google Sheet nu
@@ -174,20 +206,18 @@ Dit forceert een onmiddellijke synchronisatie zonder te wachten op de
 automatische cyclus (interval instelbaar in de instellingen).
 
 --------------------------------------------------------------------------------
-11. FOUTMELDINGEN / PROBLEMEN
+12. FOUTMELDINGEN / PROBLEMEN
 --------------------------------------------------------------------------------
 
 - "Geen Google Sheet URL ingesteld": ga naar Instellingen.
 - "Fout bij ophalen: SSL...": zie de technische handleiding.
-- "Kolom voor vandaag niet gevonden": controleer of de juiste maand
-  in de spreadsheet staat.
-- "Naam NIET GEVONDEN in groep [naam]": voeg de naam-mapping toe via
+- "Kolom voor vandaag niet gevonden": controleer of de juiste maand in de
+  spreadsheet staat.
+- "Naam NIET GEVONDEN in database": voeg de naam-mapping toe via
   Beheer → Naam-mapping beheren, of corrigeer de naam in de spreadsheet.
-  De app zoekt nu specifiek binnen de gekozen cluster, dus dubbele namen
-  in andere clusters storen niet meer.
 
 --------------------------------------------------------------------------------
-12. AFSLUITEN
+13. AFSLUITEN
 --------------------------------------------------------------------------------
 
 Menu → Bestand → Afsluiten (of sluit het venster).

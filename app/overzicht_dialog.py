@@ -16,13 +16,13 @@ TEXT_MUTED  = "#64748b"
 ACCENT      = "#2563eb"
 BORDER      = "#cbd5e1" 
 WEEKEND     = "#e2e8f0" 
-FEESTDAG    = "#fde68a" # Goudgeel voor feestdagen
+FEESTDAG    = "#fde68a"
 
 KLEUR_VERLOF    = "#fef08a" 
 KLEUR_ZIEK      = "#fecaca" 
 KLEUR_OPLEIDING = "#bbf7d0" 
 KLEUR_GLIJDEN   = "#bfdbfe" 
-KLEUR_VAKBOND   = "#fbcfe8" # Roze voor vakbond
+KLEUR_VAKBOND   = "#fbcfe8"
 
 CEL_BREEDTE = 28    
 CEL_HOOGTE  = 22    

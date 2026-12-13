@@ -3,7 +3,7 @@
                        TECHNISCHE HANDLEIDING
 ================================================================================
 
-Versie:        1.2.0
+Versie:        1.0.0
 Datum:         December 2026
 Auteur:        Christoph Kenens
 
@@ -40,7 +40,7 @@ project/
 2. ARCHITECTUUR
 --------------------------------------------------------------------------------
 
-Lagen:
+Het systeem bestaat uit 4 lagen:
 
   ┌──────────────────────────────────────────────┐
   │  UI-laag (ui.py, dialogs)                    │
@@ -97,7 +97,7 @@ Tabellen:
     opmerking     TEXT
     dag_status    TEXT           (wordt door sync gevuld)
     dag_opmerking TEXT           (wordt door sync gevuld)
-    volgorde      INTEGER        (bepaalt sortering in de UI, 999 = achteraan)
+    volgorde      INTEGER        (bepaalt sortering in de UI)
 
   aanwezigheid_log:
     id            INTEGER PK AUTOINCREMENT
@@ -113,13 +113,13 @@ Tabellen:
 Belangrijke methodes:
   - per_groep(groep) → sorteert op 'volgorde', dan achternaam/voornaam.
   - update_dag_status_per_naam(naam, status, opmerking, groep)
-        → zoekt binnen de opgegeven groep!
+        → zoekt binnen de opgegeven groep.
   - reset_alle_dag_statussen()
   - is_feestdag(datum)
   - log_aanwezigheid(technieker_id, actie)
 
-Migratie: bij openen van een bestaande DB worden de kolommen
-dag_status, dag_opmerking en volgorde automatisch toegevoegd indien nodig.
+Migratie: bij openen van een bestaande DB worden de kolommen dag_status,
+dag_opmerking en volgorde automatisch toegevoegd indien nodig.
 
 --------------------------------------------------------------------------------
 5. GOOGLE SHEET LEZEN (app/google_sheet_reader.py)
@@ -141,17 +141,22 @@ Stappen in haal_dagplanning_op(url, gid, naam_mapping):
   7. Loop door rij 5 t/m laatste rij, naam uit kolom 0/1.
   8. Lees celwaarde in de gevonden kolom.
   9. vertaal_code() → (status, opmerking).
-  10. Pas naam_mapping toe (uit config.ini, hoofdletterongevoelig).
+  10. Pas naam_mapping toe (hoofdletterongevoelig).
   11. Return dict { naam: (status, opmerking) }.
 
-SSL: Op macOS is de standaard Python-installatie soms niet voorzien van
-CA-certificaten. We gebruiken daarom:
+Stappen in haal_maand_data_op_voor_overzicht(url, gid, naam_mapping):
+  1. Zelfde als hierboven, maar voor de hele maand.
+  2. Zoek de kolom van vandaag.
+  3. Bereken de startkolom (1e van de maand).
+  4. Loop door alle dagen van de maand.
+  5. Lees per dag de data voor elke technieker.
+  6. Conversie van de namen via de mapping.
+  7. Return (maand_titel, { datum: { naam: (status, opmerking) } }).
 
-    _SSL_CONTEXT = ssl.create_default_context()
-    _SSL_CONTEXT.check_hostname = False
-    _SSL_CONTEXT.verify_mode = ssl.CERT_NONE
-
-Voor productie met gevoelige data: gebruik certifi.
+Belangrijk: de conversie van de namen gebeurt in deze functie, vlak voor
+de return. Als een naam exact in de naam_mapping staat (hoofdletter-
+ongevoelig), wordt hij vervangen door de volledige naam. Anders blijft
+de naam ongewijzigd.
 
 --------------------------------------------------------------------------------
 6. CODE-VERTALING (vertaal_code)
@@ -160,6 +165,7 @@ Voor productie met gevoelige data: gebruik certifi.
   - Eerste regel = hoofdcode, tweede regel(en) = handmatige opmerking.
   - Codes:
       X, G       → Verlof
+      V          → Vakbond
       O          → Opleiding
       Z          → Ziek
       P          → Part-time rust
@@ -169,7 +175,6 @@ Voor productie met gevoelige data: gebruik certifi.
       [getal]    → Glijden, "Start om ..." of "Stopt om ..."
       [vrije tekst] → Werken, tekst als opmerking
       (leeg)     → Werken
-  - Automatische opmerking + handmatige opmerking via " - ".
 
 --------------------------------------------------------------------------------
 7. SYNC-LOGICA (app/ui.py → _sync_google_sheet)
@@ -181,7 +186,7 @@ Per cyclus:
   1. Haal URL en GID op (per cluster).
   2. haal_dagplanning_op(url, gid, naam_mapping).
   3. reset_alle_dag_statussen().
-  4. Bepaal of vandaag weekend is (vandaag.weekday() >= 5).
+  4. Bepaal of vandaag weekend is.
   5. Als vandaag feestdag is: basis_status = "Thuis" + omschrijving.
   6. Als vandaag weekend is: basis_status = "Thuis" + "Weekend".
   7. Basisstatus → voor ALLE techniekers in de groep.
@@ -189,8 +194,7 @@ Per cyclus:
   8. De update wordt gedaan via:
          db.update_dag_status_per_naam(naam, status, opmerking, groep)
      De groep-parameter is cruciaal: de database zoekt enkel binnen de
-     geselecteerde cluster. Hierdoor kunnen dubbele voornamen in
-     verschillende clusters (bv. "Patrick") elkaar niet meer storen.
+     geselecteerde cluster.
   9. Bepaal _herinnering_morgen (alleen als morgen een feestdag is).
   10. _ui_queue.put(("refresh", None)).
 
@@ -257,9 +261,12 @@ Animatie via root.after(40, self._vuurwerk_frame).
 12. NAAM-MAPPING
 --------------------------------------------------------------------------------
 
-De mapping staat NIET meer in de code, maar in [NAAM_MAPPING] van
-config.ini. De UI biedt een beheervenster. De vergelijking is
-hoofdletterongevoelig: "luc ds", "Luc DS" en "LUC DS" matchen allemaal.
+De mapping staat in config.ini, sectie [NAAM_MAPPING]. De UI biedt een
+beheervenster. De vergelijking in de reader is hoofdletterongevoelig.
+
+Belangrijk: de conversie gebeurt in de reader (haal_maand_data_op_voor_overzicht),
+vlak voor de return. Als een naam exact overeenkomt met een sleutel in de
+mapping, wordt hij vervangen. Anders blijft de naam ongewijzigd.
 
 --------------------------------------------------------------------------------
 13. TESTMODUS
@@ -302,7 +309,7 @@ voor productie!
 
 Ontwikkelaar: Christoph Kenens
 Project:      Online Analyse Basf — Aanmeldapp
-Versie:       1.2.0
+Versie:       1.0.0
 
 ================================================================================
                               EINDE DOCUMENT
