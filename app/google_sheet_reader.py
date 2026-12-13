@@ -34,6 +34,8 @@ def vertaal_code(code: str) -> Tuple[str, str]:
 
     if code_upper in ["X", "G"]:
         status = "Verlof"
+    elif code_upper == "V":
+        status = "Vakbond"
     elif code_upper == "O":
         status = "Opleiding"
     elif code_upper == "Z":
@@ -135,9 +137,6 @@ def _haal_csv_data(url: str, gid: str):
         return None
 
 
-# ============================================================
-# DAGELIJKSE SYNCHRONISATIE
-# ============================================================
 def haal_dagplanning_op(
     url: str, gid: str, naam_mapping: dict[str, str] | None = None
 ) -> Dict[str, Tuple[str, str]]:
@@ -180,7 +179,8 @@ def haal_dagplanning_op(
         if not naam or naam.lower() in ["bezetting", "schoolvakantie", "totaal", "verloflijst"] or naam.lower() in MAANDEN or naam.isdigit():
             continue
 
-        db_naam = naam_mapping.get(naam, naam)
+        # Hoofdletterongevoelige lookup
+        db_naam = naam_mapping.get(naam.lower(), naam)
         if vandaag_col_index < len(rij):
             tekst = rij[vandaag_col_index].strip()
             status, opmerking = vertaal_code(tekst)
@@ -189,9 +189,6 @@ def haal_dagplanning_op(
     return resultaat
 
 
-# ============================================================
-# MAANDOVERZICHT
-# ============================================================
 def haal_maand_data_op_voor_overzicht(
     url: str, gid: str, naam_mapping: dict[str, str] | None = None
 ) -> Tuple[str, Dict[datetime.date, Dict[str, Tuple[str, str]]]]:
@@ -250,7 +247,8 @@ def haal_maand_data_op_voor_overzicht(
             if not naam or naam.lower() in ["bezetting", "schoolvakantie", "totaal", "verloflijst"] or naam.lower() in MAANDEN or naam.isdigit():
                 continue
                 
-            db_naam = naam_mapping.get(naam, naam)
+            # Hoofdletterongevoelige lookup
+            db_naam = naam_mapping.get(naam.lower(), naam)
             tekst = rij[col_idx].strip()
             status, opmerking = vertaal_code(tekst)
             dag_data[db_naam] = (status, opmerking)
